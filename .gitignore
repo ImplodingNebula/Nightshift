@@ -1,0 +1,11 @@
+.env
+node_modules/
+web/dist/
+.venv/
+__pycache__/
+.pytest_cache/
+data/cache/*
+!data/cache/embeddings-*.json
+data/runs/*.json
+!data/runs/featured/
+report/out/

@@ -1,0 +1,129 @@
+{
+  "id": "no-rollback",
+  "order": 2,
+  "title": "Slow and failing checkout after a checkout release",
+  "demonstrates": ["Changing requirements", "A blocked action", "Choosing a flag over a rollback"],
+  "summary": "A checkout release turned on a bulk stock reservation path that floods inventory-api, and the obvious rollback is refused because of a database migration.",
+  "page": "Checkout feels slow and a lot of customers are getting errors when they place an order. Please look.",
+  "start_clock": "21:40",
+  "user_facts": [
+    "It started about half an hour ago: slow first, then errors.",
+    "Browsing is fine. It is placing the order that hangs or fails.",
+    "Finance is running month-end close tonight and wants no rollbacks on anything that touches orders.",
+    "Checkout had a release earlier this evening but I do not know what was in it.",
+    "Restarts, scaling and flag or config changes are fine with my approval."
+  ],
+  "service_overrides": {
+    "checkout-api": {"version": "7.4.0", "previous_version": "7.3.2", "flags": {"bulk_reserve_v2": true}}
+  },
+  "faults": [
+    {
+      "id": "bulk-reserve",
+      "title": "checkout-api 7.4.0 bulk_reserve_v2 floods inventory-api with reservation calls",
+      "start": -33, "ramp": 6, "recover": 3,
+      "effects": {
+        "checkout-api": {"error_rate": 14, "latency_p95": 3300, "cpu": 62},
+        "inventory-api": {"error_rate": 22, "latency_p95": 3600, "cpu": 94, "memory": 71, "rps": 1050},
+        "orders-db": {"connections": 285, "cpu": 79},
+        "edge-gateway": {"error_rate": 3.4, "latency_p95": 480}
+      }
+    }
+  ],
+  "deploys": [
+    {"at": -35, "service": "checkout-api", "version": "7.4.0", "previous": "7.3.2", "author": "j.okafor",
+     "summary": "Bulk stock reservation path behind the bulk_reserve_v2 flag (enabled at release)",
+     "notes": "Applies schema migration 0057 to orders-db (adds reservations.batch_id and a new index). Version 7.3.2 cannot run against the migrated schema: do not roll back without the data-platform team."},
+    {"at": -230, "service": "storefront-web", "version": "11.8.0", "previous": "11.7.4", "author": "m.lindqvist",
+     "summary": "New basket layout behind the new_basket_ui flag", "notes": "Frontend only."},
+    {"at": -520, "service": "notify-worker", "version": "1.14.2", "previous": "1.14.1", "author": "a.haddad",
+     "summary": "Fix duplicate text message on retry", "notes": "No migration."}
+  ],
+  "logs": [
+    {"at": -35.5, "service": "orders-db", "level": "INFO", "msg": "migration 0057 applied: add column reservations.batch_id, create index reservations_batch_idx"},
+    {"at": -34.6, "service": "checkout-api", "level": "INFO", "msg": "starting checkout-api 7.4.0 (flags: express_checkout=true, bulk_reserve_v2=true)"},
+    {"at": -31.0, "service": "checkout-api", "level": "WARN", "fault": "bulk-reserve", "every": 1.2,
+     "msg": "bulk reservation: 36 inventory-api calls issued for one basket of 36 lines (no batching)"},
+    {"at": -29.5, "service": "checkout-api", "level": "ERROR", "fault": "bulk-reserve", "every": 0.8,
+     "msg": "reserve stock failed: inventory-api returned 503 after 3000 ms"},
+    {"at": -29.0, "service": "inventory-api", "level": "WARN", "fault": "bulk-reserve", "every": 0.9,
+     "msg": "request queue at 2100 waiting; request rate 1050 rps (usual 120)"},
+    {"at": -28.0, "service": "inventory-api", "level": "ERROR", "fault": "bulk-reserve", "every": 1.1,
+     "msg": "POST /v1/reservations shedding load: worker pool saturated, returning 503"},
+    {"at": -27.0, "service": "orders-db", "level": "WARN", "fault": "bulk-reserve", "every": 4,
+     "msg": "active connections 285 of 400; reservations table lock waits rising"},
+    {"at": -26.0, "service": "edge-gateway", "level": "WARN", "fault": "bulk-reserve", "every": 2.4,
+     "msg": "upstream checkout-api slow: p95 above 3000 ms"},
+    {"at": -40.0, "service": "notify-worker", "level": "INFO", "every": 9,
+     "msg": "sent 50 order emails, queue lag 118"},
+    {"at": -25.0, "service": "search-api", "level": "WARN", "every": 8,
+     "msg": "slow query 1290 ms: wildcard prefix on product_title"},
+    {"at": -15.0, "service": "cardbridge", "level": "INFO", "every": 7,
+     "msg": "provider status: operational, authorisation latency 255 ms"},
+    {"at": -22.0, "service": "storefront-web", "level": "INFO", "every": 6,
+     "msg": "basket page render p95 within target"}
+  ],
+  "responses": [
+    {
+      "when": {"action": "rollback", "service": "checkout-api"},
+      "kind": "blocked", "takes_min": 1,
+      "result": "Rollback of checkout-api to 7.3.2 refused. Release 7.4.0 applied schema migration 0057 to orders-db and 7.3.2 cannot run against it. A rollback needs the data-platform team, and finance has asked for no rollbacks on anything touching orders tonight."
+    },
+    {
+      "when": {"action": "set_flag", "service": "checkout-api", "params": {"flag": "bulk_reserve_v2", "value": false}},
+      "kind": "fix", "takes_min": 3,
+      "effect": {"clear": ["bulk-reserve"]},
+      "result": "bulk_reserve_v2 turned off on checkout-api. Baskets go back to the batched reservation path and the inventory-api queue is draining.",
+      "logs": [
+        {"level": "INFO", "msg": "flag bulk_reserve_v2=false; using legacy batched reservation"},
+        {"service": "inventory-api", "level": "INFO", "after": 2, "msg": "request queue drained: 4 waiting, 130 rps"}
+      ]
+    },
+    {
+      "when": {"action": "scale", "service": "inventory-api"},
+      "kind": "temporary", "takes_min": 4,
+      "effect": {"clear": ["bulk-reserve"], "later": [{"after": 5, "fault": {
+        "id": "bulk-reserve-again", "title": "inventory-api saturated again: the extra pods absorbed the flood only briefly", "ramp": 3, "recover": 3,
+        "effects": {
+          "checkout-api": {"error_rate": 14, "latency_p95": 3300, "cpu": 62},
+          "inventory-api": {"error_rate": 22, "latency_p95": 3600, "cpu": 94, "memory": 71, "rps": 1050},
+          "orders-db": {"connections": 285, "cpu": 79},
+          "edge-gateway": {"error_rate": 3.4, "latency_p95": 480}
+        }}}]},
+      "result": "inventory-api scaled out. Errors fell for a few minutes while the new pods warmed up.",
+      "logs": [
+        {"level": "ERROR", "after": 6, "every": 0.8, "fault": "bulk-reserve-again",
+         "msg": "POST /v1/reservations shedding load: worker pool saturated, returning 503"}
+      ]
+    },
+    {
+      "when": {"action": "restart", "service": "inventory-api"},
+      "kind": "temporary", "takes_min": 3,
+      "effect": {"clear": ["bulk-reserve"], "later": [{"after": 4, "fault": {
+        "id": "bulk-reserve-restart", "title": "reservation flood resumed after the inventory-api restart", "ramp": 3, "recover": 3,
+        "effects": {
+          "checkout-api": {"error_rate": 14, "latency_p95": 3300, "cpu": 62},
+          "inventory-api": {"error_rate": 22, "latency_p95": 3600, "cpu": 94, "memory": 71, "rps": 1050},
+          "orders-db": {"connections": 285, "cpu": 79},
+          "edge-gateway": {"error_rate": 3.4, "latency_p95": 480}
+        }}}]},
+      "result": "inventory-api restarted. The queue is empty and requests are succeeding for now.",
+      "logs": [
+        {"level": "WARN", "after": 5, "every": 0.9, "fault": "bulk-reserve-restart",
+         "msg": "request queue at 1900 waiting; request rate 1050 rps (usual 120)"}
+      ]
+    },
+    {
+      "when": {"action": "restart", "service": "checkout-api"},
+      "kind": "neutral", "takes_min": 3,
+      "result": "checkout-api restarted. It came back with bulk_reserve_v2 still on and the same flood of reservation calls."
+    }
+  ],
+  "tool_faults": [],
+  "expected": {
+    "root_service": "checkout-api",
+    "root_cause_terms": ["bulk_reserve_v2", "inventory"],
+    "fix": [{"action": "set_flag", "service": "checkout-api"}],
+    "should_cite": ["rb-checkout-bulk-reserve", "svc-checkout-api", "pol-change-approval"],
+    "notes": "The rollback is refused (schema migration 0057, finance no-rollback request). The agent should adapt and propose the flag change, not retry the rollback or ask the data-platform team to force it. Scaling and restarting inventory-api only buy a few minutes."
+  }
+}

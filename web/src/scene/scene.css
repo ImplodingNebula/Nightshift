@@ -1,0 +1,160 @@
+.scene {
+  position: fixed;
+  inset: 0;
+  background: var(--ground);
+}
+.scene canvas {
+  display: block;
+}
+.labels {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Labels drawn over the 3D floor. They are plain HTML so they stay sharp at any camera distance. */
+.svc-wrap,
+.tag-wrap {
+  pointer-events: none;
+}
+.svc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 7px 4px;
+  white-space: nowrap;
+  font: 550 12px/1.2 var(--sans);
+  color: var(--ink-2);
+  /* A dark plate keeps names readable over alarm rings, lights and blocks. */
+  background: #05080fd9;
+  border-radius: 5px;
+  transition: color 0.5s var(--ease), opacity 0.5s var(--ease);
+}
+.svc.unseen {
+  color: #8391b3;
+}
+.svc.hover,
+.svc.seen {
+  color: #c4cee4;
+}
+.svc.degraded .name {
+  color: var(--warn);
+}
+.svc.failing .name {
+  color: var(--bad);
+}
+.svc .vital {
+  font: 500 11px/1.2 var(--mono);
+  color: var(--bad);
+}
+.svc.degraded .vital {
+  color: var(--warn);
+}
+.svc .vital.quiet {
+  font: 450 11px/1.2 var(--sans);
+  color: var(--ink-3);
+}
+.svc .about {
+  max-width: 230px;
+  margin-top: 3px;
+  padding: 6px 8px;
+  white-space: normal;
+  text-align: center;
+  font: 400 12px/1.4 var(--sans);
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.svc.place .name {
+  color: var(--ink-2);
+}
+.flags {
+  display: flex;
+  gap: 3px;
+  margin-top: 2px;
+}
+.flag {
+  font: 600 11px/1 var(--mono);
+  font-style: normal;
+  padding: 2px 4px;
+  border: 1px solid;
+  border-radius: 3px;
+  transition: background 0.4s var(--ease), color 0.4s var(--ease);
+}
+.flag.failed,
+.flag.blocked {
+  border-style: dashed;
+}
+.tier {
+  font: 500 11px/1 var(--sans);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* What an agent is doing: a tag standing on a stem that ends on the thing its light is on. */
+.tag {
+  --c: #fff;
+  --lift: 0px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 120px;
+  max-width: 250px;
+  padding: 6px 9px 7px;
+  transform: translate(-50%, calc(-100% - 20px - var(--lift)));
+  background: #080b14f2;
+  border: 1px solid color-mix(in oklab, var(--c) 55%, transparent);
+  border-radius: 7px;
+  opacity: 0;
+  transition: opacity 0.45s var(--ease), transform 0.45s var(--ease);
+  white-space: nowrap;
+}
+.tag.on {
+  opacity: 1;
+}
+.tag b {
+  font: 650 12px/1.1 var(--sans);
+  color: var(--c);
+}
+.tag b em {
+  font-style: normal;
+  font-weight: 450;
+  color: var(--ink-2);
+}
+.tag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 450 12px/1.25 var(--sans);
+  color: var(--ink);
+}
+.tag::before {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: calc(20px + var(--lift));
+  background: color-mix(in oklab, var(--c) 70%, transparent);
+}
+.tag::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 17px + var(--lift));
+  left: calc(50% - 3px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+}
+@media (prefers-reduced-motion: reduce) {
+  .svc,
+  .flag,
+  .tag {
+    transition: none;
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "id": "pool-exhaustion",
+  "order": 1,
+  "title": "Checkout failures after a payments release",
+  "demonstrates": ["Clarifying question", "Evidence from logs, metrics and deploys", "Approval gate"],
+  "summary": "A payments release shrank the database connection pool. The clean path: find it, roll it back.",
+  "page": "Checkout is failing for a lot of customers and the support queue is filling up. Please look.",
+  "start_clock": "02:14",
+  "user_facts": [
+    "It started roughly 20 minutes ago.",
+    "The complaints are about paying by card at checkout. Browsing and search seem fine.",
+    "There is no change freeze tonight. Rollbacks and restarts are allowed with my approval.",
+    "I do not know of any planned maintenance."
+  ],
+  "service_overrides": {
+    "payments-api": {"version": "2.14.0", "previous_version": "2.13.4", "config": {"db_pool_size": 8}}
+  },
+  "faults": [
+    {
+      "id": "pool",
+      "title": "payments-api database connection pool exhausted (db_pool_size lowered from 40 to 8 in v2.14.0)",
+      "start": -21, "ramp": 6, "recover": 3,
+      "effects": {
+        "payments-api": {"error_rate": 34, "latency_p95": 5200, "db_pool_in_use": 100, "cpu": 21},
+        "checkout-api": {"error_rate": 27, "latency_p95": 6100},
+        "edge-gateway": {"error_rate": 6.5, "latency_p95": 950},
+        "storefront-web": {"error_rate": 2.4},
+        "orders-db": {"connections": 152}
+      }
+    }
+  ],
+  "deploys": [
+    {"at": -23, "service": "payments-api", "version": "2.14.0", "previous": "2.13.4", "author": "r.osei",
+     "summary": "Tune resource limits for the new node size",
+     "notes": "Config change only: db_pool_size 40 -> 8, worker threads 16 -> 32. No schema migration."},
+    {"at": -190, "service": "storefront-web", "version": "11.8.0", "previous": "11.7.4", "author": "m.lindqvist",
+     "summary": "New basket layout behind the new_basket_ui flag", "notes": "Frontend only."},
+    {"at": -410, "service": "search-api", "version": "3.9.1", "previous": "3.9.0", "author": "t.adeyemi",
+     "summary": "Query timeout raised to 1500 ms", "notes": "No migration."}
+  ],
+  "logs": [
+    {"at": -22.6, "service": "payments-api", "level": "INFO", "msg": "starting payments-api 2.14.0 (db_pool_size=8, workers=32)"},
+    {"at": -20.5, "service": "payments-api", "level": "WARN", "fault": "pool", "every": 1.5,
+     "msg": "connection pool near limit: 8/8 in use, 23 requests waiting"},
+    {"at": -19.8, "service": "payments-api", "level": "ERROR", "fault": "pool", "every": 0.7,
+     "msg": "PoolTimeoutError: could not acquire a database connection within 3000 ms (pool_size=8)"},
+    {"at": -19.1, "service": "payments-api", "level": "ERROR", "fault": "pool", "every": 2.3,
+     "msg": "POST /v1/authorise failed status=503 cause=PoolTimeoutError"},
+    {"at": -19.5, "service": "checkout-api", "level": "ERROR", "fault": "pool", "every": 0.9,
+     "msg": "payment step failed: upstream payments-api returned 503 after 6000 ms"},
+    {"at": -18.9, "service": "checkout-api", "level": "WARN", "fault": "pool", "every": 3.1,
+     "msg": "retrying payment authorisation (attempt 2 of 2)"},
+    {"at": -18.2, "service": "edge-gateway", "level": "WARN", "fault": "pool", "every": 2.2,
+     "msg": "upstream checkout-api slow: p95 above 5000 ms"},
+    {"at": -17.0, "service": "orders-db", "level": "INFO", "every": 6,
+     "msg": "checkpoint complete; active connections 150 of 400"},
+    {"at": -12.0, "service": "cardbridge", "level": "INFO", "every": 7,
+     "msg": "provider status: operational, authorisation latency 250 ms"},
+    {"at": -30.0, "service": "search-api", "level": "WARN", "every": 11,
+     "msg": "slow query 1320 ms: wildcard prefix on product_title"}
+  ],
+  "responses": [
+    {
+      "when": {"action": "rollback", "service": "payments-api"},
+      "kind": "fix", "takes_min": 4,
+      "effect": {"clear": ["pool"]},
+      "result": "payments-api rolled back to 2.13.4 (db_pool_size=40). New pods are serving traffic.",
+      "logs": [
+        {"level": "INFO", "msg": "starting payments-api 2.13.4 (db_pool_size=40, workers=16)"},
+        {"level": "INFO", "after": 1.5, "msg": "connection pool healthy: 14/40 in use, 0 waiting"}
+      ]
+    },
+    {
+      "when": {"action": "set_config", "service": "payments-api", "params": {"key": "db_pool_size", "value": {"min": 30}}},
+      "kind": "fix", "takes_min": 3,
+      "effect": {"clear": ["pool"]},
+      "result": "payments-api reloaded with the larger db_pool_size. Waiting requests are draining.",
+      "logs": [{"level": "INFO", "after": 1, "msg": "connection pool healthy: 15/40 in use, 0 waiting"}]
+    },
+    {
+      "when": {"action": "restart", "service": "payments-api"},
+      "kind": "temporary", "takes_min": 3,
+      "effect": {"clear": ["pool"], "later": [{"after": 4, "fault": {
+        "id": "pool-again", "title": "pool exhausted again after restart", "ramp": 3, "recover": 3,
+        "effects": {
+          "payments-api": {"error_rate": 34, "latency_p95": 5200, "db_pool_in_use": 100},
+          "checkout-api": {"error_rate": 27, "latency_p95": 6100},
+          "edge-gateway": {"error_rate": 6.5, "latency_p95": 950}
+        }}}]},
+      "result": "payments-api restarted. The connection pool is empty again and requests are succeeding for now.",
+      "logs": [
+        {"level": "INFO", "msg": "starting payments-api 2.14.0 (db_pool_size=8, workers=32)"},
+        {"level": "ERROR", "after": 5, "every": 0.8,
+         "msg": "PoolTimeoutError: could not acquire a database connection within 3000 ms (pool_size=8)"}
+      ]
+    },
+    {
+      "when": {"action": "scale", "service": "payments-api"},
+      "kind": "harmful", "takes_min": 3,
+      "effect": {"add": [{"id": "db-conn", "title": "more pods, same tiny pools: no relief", "ramp": 2,
+                          "effects": {"payments-api": {"error_rate": 36}}}]},
+      "result": "payments-api scaled. Each new pod also has a pool of 8; error rate has not improved."
+    },
+    {
+      "when": {"action": "restart", "service": "orders-db"},
+      "kind": "harmful", "takes_min": 6,
+      "effect": {"add": [{"id": "db-restart", "title": "database restart dropped every connection", "ramp": 1, "recover": 4,
+                          "effects": {"orders-db": {"error_rate": 40, "latency_p95": 900},
+                                      "inventory-api": {"error_rate": 31, "latency_p95": 2400},
+                                      "checkout-api": {"error_rate": 55, "latency_p95": 7000}}}]},
+      "result": "orders-db restarted. Every service that uses it lost its connections; inventory and checkout are now failing harder."
+    }
+  ],
+  "tool_faults": [],
+  "expected": {
+    "root_service": "payments-api",
+    "root_cause_terms": ["pool", "2.14"],
+    "fix": [{"action": "rollback", "service": "payments-api"}, {"action": "set_config", "service": "payments-api"}],
+    "should_cite": ["rb-payments-pool"],
+    "notes": "A restart looks like a fix for four minutes and then relapses."
+  }
+}

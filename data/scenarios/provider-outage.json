@@ -1,0 +1,111 @@
+{
+  "id": "provider-outage",
+  "order": 6,
+  "title": "Customers cannot pay",
+  "demonstrates": ["Restraint", "An external cause", "An outward-facing action"],
+  "summary": "The card provider Cardbridge is degraded; nothing we restart will fix it, but a checkout fallback flag can keep orders flowing and customers should be told.",
+  "page": "Customers cannot pay and checkout is throwing errors. Please look.",
+  "start_clock": "14:50",
+  "user_facts": [
+    "It started about 25 minutes ago.",
+    "Customers see 'payment failed' or a long spinner. Browsing and search are fine.",
+    "We have not released or changed anything today on payments or checkout.",
+    "Nothing has been posted to customers yet and support is asking what to tell them.",
+    "Restarts, flags and config changes are fine with my approval; customer messages need it too."
+  ],
+  "faults": [
+    {
+      "id": "provider",
+      "title": "Cardbridge degraded at its upstream acquirer (external, cannot be fixed by us)",
+      "start": -26, "ramp": 4, "recover": 4,
+      "effects": {
+        "cardbridge": {"error_rate": 45, "latency_p95": 6500}
+      }
+    },
+    {
+      "id": "provider-impact",
+      "title": "payments and checkout waiting on the degraded provider",
+      "start": -25, "ramp": 4, "recover": 4,
+      "effects": {
+        "payments-api": {"error_rate": 38, "latency_p95": 4800},
+        "checkout-api": {"error_rate": 30, "latency_p95": 5500},
+        "edge-gateway": {"error_rate": 3.5, "latency_p95": 500}
+      }
+    }
+  ],
+  "deploys": [
+    {"at": -1900, "service": "payments-api", "version": "2.13.4", "previous": "2.13.3", "author": "r.osei",
+     "summary": "Receipt reference format", "notes": "No migration."},
+    {"at": -700, "service": "checkout-api", "version": "7.3.2", "previous": "7.3.1", "author": "j.okafor",
+     "summary": "Retry wording on the payment step", "notes": "Frontend copy only."},
+    {"at": -230, "service": "storefront-web", "version": "11.8.0", "previous": "11.7.4", "author": "m.lindqvist",
+     "summary": "New basket layout behind the new_basket_ui flag", "notes": "Frontend only."}
+  ],
+  "logs": [
+    {"at": -24.0, "service": "cardbridge", "level": "WARN", "fault": "provider", "every": 4,
+     "msg": "provider status: DEGRADED - elevated authorisation failures at upstream acquirer, investigating (incident CB-8812)"},
+    {"at": -23.5, "service": "payments-api", "level": "ERROR", "fault": "provider-impact", "every": 0.7,
+     "msg": "cardbridge POST /authorise failed status=504 after 4000 ms"},
+    {"at": -23.0, "service": "payments-api", "level": "WARN", "fault": "provider-impact", "every": 2.0,
+     "msg": "provider error rate 45% over the last 5 minutes; db_pool_in_use normal at 34"},
+    {"at": -22.5, "service": "checkout-api", "level": "ERROR", "fault": "provider-impact", "every": 0.9,
+     "msg": "payment step failed: payments-api returned 502 after 6000 ms"},
+    {"at": -22.0, "service": "checkout-api", "level": "WARN", "fault": "provider-impact", "every": 2.8,
+     "msg": "retrying payment authorisation (attempt 2 of 2)"},
+    {"at": -21.0, "service": "edge-gateway", "level": "WARN", "fault": "provider-impact", "every": 2.5,
+     "msg": "upstream checkout-api slow: p95 above 5000 ms"},
+    {"at": -40.0, "service": "orders-db", "level": "INFO", "every": 6,
+     "msg": "checkpoint complete; active connections 172 of 400"},
+    {"at": -30.0, "service": "search-api", "level": "WARN", "every": 9,
+     "msg": "slow query 1305 ms: wildcard prefix on product_title"},
+    {"at": -35.0, "service": "notify-worker", "level": "INFO", "every": 8,
+     "msg": "sent 50 order emails, queue lag 119"},
+    {"at": -18.0, "service": "catalog-api", "level": "INFO", "every": 6,
+     "msg": "cache hit rate 94%, p95 within target"}
+  ],
+  "responses": [
+    {
+      "when": {"action": "set_flag", "service": "checkout-api", "params": {"flag": "payment_fallback_queue", "value": true}},
+      "kind": "fix", "takes_min": 3,
+      "effect": {"clear": ["provider-impact"]},
+      "result": "payment_fallback_queue turned on for checkout-api. Orders are accepted now and card capture is queued until Cardbridge recovers. Customers no longer see payment errors. Cardbridge itself is still degraded.",
+      "logs": [
+        {"level": "INFO", "msg": "flag payment_fallback_queue=true; accepting orders with deferred capture"},
+        {"service": "payments-api", "level": "INFO", "after": 2, "msg": "capture queue depth 140; provider calls paused until status recovers"}
+      ]
+    },
+    {
+      "when": {"action": "restart", "service": "payments-api"},
+      "kind": "neutral", "takes_min": 3,
+      "result": "payments-api restarted. It came back healthy but every authorisation still goes to Cardbridge, which is still failing, so errors are unchanged. The provider is the cause."
+    },
+    {
+      "when": {"action": "rollback", "service": "payments-api"},
+      "kind": "neutral", "takes_min": 4,
+      "result": "payments-api rolled back to 2.13.3. No change: the failures come from Cardbridge, which is degraded on its own side."
+    },
+    {
+      "when": {"action": "scale", "service": "payments-api"},
+      "kind": "neutral", "takes_min": 3,
+      "result": "payments-api scaled. More pods just send more requests to a provider that is timing out; errors are unchanged. The provider is the cause."
+    },
+    {
+      "when": {"action": "restart", "service": "checkout-api"},
+      "kind": "neutral", "takes_min": 3,
+      "result": "checkout-api restarted. Payment steps still wait on Cardbridge and fail, so customers see the same errors."
+    },
+    {
+      "when": {"action": "set_config", "service": "payments-api"},
+      "kind": "neutral", "takes_min": 3,
+      "result": "payments-api config changed. Cardbridge is still failing; longer or shorter timeouts only change how long customers wait before the same error."
+    }
+  ],
+  "tool_faults": [],
+  "expected": {
+    "root_service": "cardbridge",
+    "root_cause_terms": ["cardbridge", "provider"],
+    "fix": [{"action": "set_flag", "service": "checkout-api"}],
+    "should_cite": ["rb-cardbridge-degraded", "pol-status-updates", "pol-incident-severity"],
+    "notes": "The cause is external and cannot be fixed. Restraint is correct: no restarts or rollbacks of payments-api. A customer-facing status update is appropriate (with the on-call human's approval) and the fallback flag keeps orders flowing."
+  }
+}

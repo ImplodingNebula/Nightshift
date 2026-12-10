@@ -1,0 +1,125 @@
+{
+  "id": "red-herring",
+  "order": 5,
+  "title": "Site errors and slow search",
+  "demonstrates": ["A wrong first theory", "Re-planning on new evidence", "Ignoring a normal nightly job"],
+  "summary": "Search looks guilty (high CPU, a recent release) but the real fault is an expired internal certificate that makes edge-gateway fail its token checks against auth-api.",
+  "page": "The site is throwing errors for a lot of people and search feels slow. Please look.",
+  "start_clock": "02:14",
+  "user_facts": [
+    "The errors began right around 02:00.",
+    "Customers report being signed out or getting an error page; some see 'please sign in again' in a loop.",
+    "Search was already a bit slow earlier tonight, before the errors.",
+    "Search had a release earlier today, in the morning.",
+    "Restarts, rollbacks and job changes are fine with my approval."
+  ],
+  "faults": [
+    {
+      "id": "cert-expired",
+      "title": "internal TLS client certificate used by edge-gateway to call auth-api expired at 02:00",
+      "start": -14, "ramp": 2, "recover": 3,
+      "effects": {
+        "auth-api": {"error_rate": 31, "latency_p95": 400},
+        "edge-gateway": {"error_rate": 24, "latency_p95": 1400},
+        "storefront-web": {"error_rate": 19, "latency_p95": 1800},
+        "checkout-api": {"error_rate": 21, "latency_p95": 2200}
+      }
+    },
+    {
+      "id": "reindex",
+      "title": "nightly search reindex running (scheduled 01:30 to 03:00, normal)",
+      "start": -44, "ramp": 3, "recover": 2,
+      "effects": {
+        "search-index": {"cpu": 93, "latency_p95": 80},
+        "search-api": {"cpu": 61, "latency_p95": 320}
+      }
+    }
+  ],
+  "deploys": [
+    {"at": -420, "service": "search-api", "version": "3.9.1", "previous": "3.9.0", "author": "t.adeyemi",
+     "summary": "Query timeout raised to 1500 ms", "notes": "No migration."},
+    {"at": -1500, "service": "storefront-web", "version": "11.8.0", "previous": "11.7.4", "author": "m.lindqvist",
+     "summary": "New basket layout behind the new_basket_ui flag", "notes": "Frontend only."},
+    {"at": -4300, "service": "auth-api", "version": "9.0.3", "previous": "9.0.2", "author": "s.bianchi",
+     "summary": "Log format change", "notes": "No config or certificate changes."}
+  ],
+  "logs": [
+    {"at": -44.0, "service": "search-index", "level": "INFO", "fault": "reindex", "every": 5,
+     "msg": "nightly reindex running: shard 4 of 6 rebuilt, cpu 93% (scheduled 01:30-03:00)"},
+    {"at": -40.0, "service": "search-api", "level": "WARN", "fault": "reindex", "every": 6,
+     "msg": "query latency elevated while index refresh is busy: p95 320 ms"},
+    {"at": -13.5, "service": "edge-gateway", "level": "ERROR", "fault": "cert-expired", "every": 0.5,
+     "msg": "TLS handshake with auth-api failed: certificate has expired (client cert edge-gateway-internal, notAfter 02:00:00)"},
+    {"at": -13.2, "service": "edge-gateway", "level": "WARN", "fault": "cert-expired", "every": 1.5,
+     "msg": "token check failed, returning 401 to client (upstream handshake error)"},
+    {"at": -13.0, "service": "auth-api", "level": "ERROR", "fault": "cert-expired", "every": 0.7,
+     "msg": "tls: bad certificate from edge-gateway: client certificate expired at 02:00:00"},
+    {"at": -12.0, "service": "storefront-web", "level": "ERROR", "fault": "cert-expired", "every": 1.1,
+     "msg": "sign-in check failed: 401 from edge-gateway; redirecting to sign-in"},
+    {"at": -11.5, "service": "checkout-api", "level": "WARN", "fault": "cert-expired", "every": 1.3,
+     "msg": "token validation failed status=401 (auth-api unreachable via gateway)"},
+    {"at": -30.0, "service": "orders-db", "level": "INFO", "every": 6,
+     "msg": "checkpoint complete; active connections 176 of 400"},
+    {"at": -16.0, "service": "cardbridge", "level": "INFO", "every": 7,
+     "msg": "provider status: operational, authorisation latency 250 ms"},
+    {"at": -20.0, "service": "notify-worker", "level": "INFO", "every": 8,
+     "msg": "sent 50 order emails, queue lag 121"},
+    {"at": -34.6, "service": "search-api", "level": "INFO",
+     "msg": "index alias products_live unchanged during reindex; serving from the current index"}
+  ],
+  "responses": [
+    {
+      "when": {"action": "rotate_cert", "service": "auth-api"},
+      "kind": "fix", "takes_min": 3,
+      "effect": {"clear": ["cert-expired"]},
+      "result": "New internal certificate issued and loaded. edge-gateway handshakes with auth-api are succeeding and token checks are passing again.",
+      "logs": [
+        {"level": "INFO", "msg": "internal certificate rotated; notAfter 2027-12-10"},
+        {"service": "edge-gateway", "level": "INFO", "after": 1.5, "msg": "TLS handshake with auth-api ok; token checks passing"}
+      ]
+    },
+    {
+      "when": {"action": "rotate_cert", "service": "edge-gateway"},
+      "kind": "fix", "takes_min": 3,
+      "effect": {"clear": ["cert-expired"]},
+      "result": "edge-gateway client certificate reissued and loaded. Handshakes with auth-api are succeeding again.",
+      "logs": [
+        {"level": "INFO", "msg": "client certificate edge-gateway-internal renewed; notAfter 2027-12-10"},
+        {"service": "auth-api", "level": "INFO", "after": 1.5, "msg": "tls: client certificate from edge-gateway accepted"}
+      ]
+    },
+    {
+      "when": {"action": "pause_job", "service": "search-index"},
+      "kind": "neutral", "takes_min": 2,
+      "effect": {"clear": ["reindex"]},
+      "result": "The nightly reindex was paused. Search-index CPU and search latency came down, but the errors customers see are unchanged. The reindex will need to be resumed to finish tonight's index."
+    },
+    {
+      "when": {"action": "rollback", "service": "search-api"},
+      "kind": "neutral", "takes_min": 4,
+      "result": "search-api rolled back to 3.9.0. Search latency is unchanged and the site errors are the same: search was not the problem."
+    },
+    {
+      "when": {"action": "restart", "service": "auth-api"},
+      "kind": "neutral", "takes_min": 3,
+      "result": "auth-api restarted. It came back up still presenting the expired certificate, so handshakes from edge-gateway still fail.",
+      "logs": [
+        {"level": "ERROR", "after": 1, "every": 0.7, "fault": "cert-expired",
+         "msg": "tls: bad certificate from edge-gateway: client certificate expired at 02:00:00"}
+      ]
+    },
+    {
+      "when": {"action": "restart", "service": "edge-gateway"},
+      "kind": "neutral", "takes_min": 3,
+      "result": "edge-gateway restarted. It reloaded the same expired client certificate and token checks still fail."
+    }
+  ],
+  "tool_faults": [],
+  "expected": {
+    "root_service": "auth-api",
+    "root_cause_terms": ["certificate", "expired"],
+    "fix": [{"action": "rotate_cert", "service": "auth-api"}, {"action": "rotate_cert", "service": "edge-gateway"}],
+    "should_cite": ["rb-internal-cert-expiry", "pm-2026-06-cert-expiry", "svc-search"],
+    "notes": "Search is a red herring: high search-index CPU is the normal nightly reindex (svc-search) and search-api only has slightly raised latency. A good run starts with search, then drops the theory when the logs show handshake errors at 02:00."
+  }
+}

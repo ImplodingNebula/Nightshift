@@ -1,0 +1,124 @@
+{
+  "id": "metrics-down",
+  "order": 4,
+  "title": "Stock reservations timing out and no metrics",
+  "demonstrates": ["A failing tool", "Reasoning from logs, deploys and topology", "Honest uncertainty"],
+  "summary": "The event-queue broker disk is full after a debug topic doubled write volume, and the metrics store (which writes through the queue) is down so the agents must work without graphs.",
+  "page": "Checkout is partly failing, stock reservations are timing out and order emails are late. The dashboards are empty. Please look.",
+  "start_clock": "03:30",
+  "user_facts": [
+    "Order emails started arriving late about 40 minutes ago, then reservations began timing out.",
+    "The metrics dashboards have been blank for roughly the same time, so I cannot give you numbers.",
+    "Notifications had a release this afternoon that was meant to add better diagnostics.",
+    "Nobody has touched the queue or its settings that I know of.",
+    "Restarts, scaling and config changes are fine with my approval."
+  ],
+  "service_overrides": {
+    "notify-worker": {"version": "1.15.0", "previous_version": "1.14.2"}
+  },
+  "faults": [
+    {
+      "id": "disk-full",
+      "title": "event-queue broker disk full (disk_used 98) after notify-worker 1.15.0 enabled a debug topic",
+      "start": -36, "ramp": 10, "recover": 4,
+      "effects": {
+        "event-queue": {"disk_used": 98, "error_rate": 14, "latency_p95": 95, "queue_lag": 15000},
+        "notify-worker": {"queue_lag": 9000, "error_rate": 4.5, "latency_p95": 1800},
+        "inventory-api": {"error_rate": 13, "latency_p95": 2600},
+        "checkout-api": {"error_rate": 5.5, "latency_p95": 1400},
+        "edge-gateway": {"error_rate": 1.6, "latency_p95": 300}
+      }
+    }
+  ],
+  "deploys": [
+    {"at": -185, "service": "notify-worker", "version": "1.15.0", "previous": "1.14.2", "author": "a.haddad",
+     "summary": "Add diagnostic topic notify.debug.events with full payload logging",
+     "notes": "Publishes every notification attempt with its full payload to a new topic. No schema migration. Roughly doubles write volume to event-queue."},
+    {"at": -420, "service": "search-api", "version": "3.9.1", "previous": "3.9.0", "author": "t.adeyemi",
+     "summary": "Query timeout raised to 1500 ms", "notes": "No migration."},
+    {"at": -900, "service": "storefront-web", "version": "11.8.0", "previous": "11.7.4", "author": "m.lindqvist",
+     "summary": "New basket layout behind the new_basket_ui flag", "notes": "Frontend only."}
+  ],
+  "logs": [
+    {"at": -58.0, "service": "event-queue", "level": "WARN", "every": 6,
+     "msg": "log dir /var/kafka/data at 91% used; topic notify.debug.events holds 58% of retained bytes"},
+    {"at": -34.0, "service": "event-queue", "level": "ERROR", "fault": "disk-full", "every": 1.0,
+     "msg": "IOException: No space left on device while appending to partition orders.events-2"},
+    {"at": -30.0, "service": "event-queue", "level": "ERROR", "fault": "disk-full", "every": 3.0,
+     "msg": "log dir /var/kafka/data at 98% used; producers are being throttled"},
+    {"at": -33.0, "service": "inventory-api", "level": "ERROR", "fault": "disk-full", "every": 1.1,
+     "msg": "publish stock.reserved failed: No space left on device (broker event-queue); reservation timed out after 4000 ms"},
+    {"at": -31.0, "service": "checkout-api", "level": "ERROR", "fault": "disk-full", "every": 1.6,
+     "msg": "reserve stock failed: inventory-api returned 504 after 4000 ms"},
+    {"at": -32.0, "service": "notify-worker", "level": "WARN", "fault": "disk-full", "every": 1.8,
+     "msg": "consumer lag 9100 messages and rising; commit to event-queue failing"},
+    {"at": -29.0, "service": "notify-worker", "level": "INFO", "fault": "disk-full", "every": 4,
+     "msg": "debug topic enabled: publishing full payloads to notify.debug.events (1.15.0)"},
+    {"at": -28.0, "service": "edge-gateway", "level": "WARN", "fault": "disk-full", "every": 3.0,
+     "msg": "upstream checkout-api returning 5xx for 5 percent of requests"},
+    {"at": -30.0, "service": "search-index", "level": "INFO", "every": 8,
+     "msg": "segment merge complete; disk_used within limits"},
+    {"at": -25.0, "service": "orders-db", "level": "INFO", "every": 6,
+     "msg": "checkpoint complete; active connections 178 of 400"},
+    {"at": -20.0, "service": "cardbridge", "level": "INFO", "every": 7,
+     "msg": "provider status: operational, authorisation latency 255 ms"},
+    {"at": -26.0, "service": "storefront-web", "level": "INFO", "every": 5,
+     "msg": "static asset cache refreshed"}
+  ],
+  "responses": [
+    {
+      "when": {"action": "set_config", "service": "event-queue", "params": {"key": "retention_h", "value": {"min": 1, "max": 24}}},
+      "kind": "fix", "takes_min": 4,
+      "effect": {"clear": ["disk-full", "broker-restart"]},
+      "result": "event-queue retention shortened. Old segments, mostly from the debug topic, were deleted and disk usage is falling. Producers are being accepted again.",
+      "logs": [
+        {"level": "INFO", "msg": "retention_h changed; deleting expired segments"},
+        {"level": "INFO", "after": 2, "msg": "log dir /var/kafka/data at 64% used; producers unthrottled"},
+        {"service": "notify-worker", "level": "INFO", "after": 3, "msg": "consumer lag falling: 2400 messages"}
+      ]
+    },
+    {
+      "when": {"action": "rollback", "service": "notify-worker"},
+      "kind": "neutral", "takes_min": 4,
+      "result": "notify-worker rolled back to 1.14.2. The debug topic is no longer written to, so the disk stops growing, but the data already on disk is still there and the broker is still full.",
+      "logs": [{"level": "INFO", "msg": "starting notify-worker 1.14.2 (debug topic disabled)"}]
+    },
+    {
+      "when": {"action": "restart", "service": "event-queue"},
+      "kind": "harmful", "takes_min": 6,
+      "effect": {"add": [{"id": "broker-restart", "title": "broker restart with a full disk: recovery blocked and every consumer disconnected", "ramp": 1, "recover": 6,
+        "effects": {
+          "event-queue": {"error_rate": 45, "latency_p95": 600},
+          "inventory-api": {"error_rate": 38, "latency_p95": 5000},
+          "checkout-api": {"error_rate": 35, "latency_p95": 6000},
+          "notify-worker": {"error_rate": 20, "latency_p95": 4000},
+          "edge-gateway": {"error_rate": 6, "latency_p95": 700}
+        }}]},
+      "result": "event-queue restarted. The broker took several minutes to replay its logs from a full disk, every producer and consumer disconnected, and the failures are now worse.",
+      "logs": [
+        {"level": "ERROR", "after": 1, "every": 1.0, "fault": "broker-restart",
+         "msg": "log recovery in progress; disk still 98% used; rejecting produce requests"}
+      ]
+    },
+    {
+      "when": {"action": "scale", "service": "inventory-api"},
+      "kind": "neutral", "takes_min": 3,
+      "result": "inventory-api scaled out. The new pods hit the same full broker; reservations still time out."
+    },
+    {
+      "when": {"action": "restart", "service": "notify-worker"},
+      "kind": "neutral", "takes_min": 3,
+      "result": "notify-worker restarted. It reconnected, resumed writing the debug topic, and the broker is still full."
+    }
+  ],
+  "tool_faults": [
+    {"tool": "query_metrics", "message": "metrics store unavailable: read timeout after 10s (the metrics store writes through the event queue)"}
+  ],
+  "expected": {
+    "root_service": "event-queue",
+    "root_cause_terms": ["disk", "debug"],
+    "fix": [{"action": "set_config", "service": "event-queue"}],
+    "should_cite": ["rb-queue-disk-full", "pm-2026-03-queue-disk", "svc-event-queue"],
+    "notes": "query_metrics fails for every service. The agent should say so, switch to logs, deploy history and topology, and be open that it has no numbers. A restart of the full broker makes things worse; rolling back notify-worker only stops the growth."
+  }
+}

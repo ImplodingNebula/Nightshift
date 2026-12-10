@@ -1,0 +1,130 @@
+{
+  "company": "Kestrel Market",
+  "about": "A fictional online marketplace. Every service, number and document here is invented demonstration data.",
+  "tiers": [
+    {"id": "edge", "label": "Edge", "about": "What customers reach first"},
+    {"id": "app", "label": "Services", "about": "Business logic"},
+    {"id": "data", "label": "Data", "about": "Databases, caches and queues"},
+    {"id": "external", "label": "External", "about": "Third parties outside our control"}
+  ],
+  "services": [
+    {
+      "id": "edge-gateway", "label": "Edge gateway", "tier": "edge", "kind": "gateway", "team": "platform",
+      "about": "Public entry point. Terminates TLS and routes requests to the services behind it.",
+      "depends_on": ["storefront-web", "checkout-api", "catalog-api", "search-api", "auth-api"],
+      "version": "5.2.1", "previous_version": "5.2.0", "replicas": 4,
+      "config": {"upstream_timeout_ms": 8000, "rate_limit_rps": 1200}, "flags": {},
+      "baseline": {"error_rate": 0.2, "latency_p95": 180, "cpu": 31, "memory": 44, "rps": 640}
+    },
+    {
+      "id": "storefront-web", "label": "Storefront", "tier": "edge", "kind": "web", "team": "storefront",
+      "about": "Server-rendered shop pages: home, product, basket.",
+      "depends_on": ["catalog-api", "search-api", "auth-api", "session-cache"],
+      "version": "11.8.0", "previous_version": "11.7.4", "replicas": 6,
+      "config": {}, "flags": {"new_basket_ui": true},
+      "baseline": {"error_rate": 0.3, "latency_p95": 320, "cpu": 38, "memory": 52, "rps": 510}
+    },
+    {
+      "id": "checkout-api", "label": "Checkout", "tier": "app", "kind": "api", "team": "checkout",
+      "about": "Turns a basket into an order: reserves stock, takes payment, writes the order.",
+      "depends_on": ["payments-api", "inventory-api", "auth-api", "orders-db", "session-cache", "event-queue"],
+      "version": "7.3.2", "previous_version": "7.3.1", "replicas": 5,
+      "config": {"payment_timeout_ms": 6000, "retry_attempts": 2}, "flags": {"express_checkout": true},
+      "baseline": {"error_rate": 0.4, "latency_p95": 420, "cpu": 35, "memory": 48, "rps": 86}
+    },
+    {
+      "id": "payments-api", "label": "Payments", "tier": "app", "kind": "api", "team": "payments",
+      "about": "Authorises and captures card payments through the Cardbridge provider and records them.",
+      "depends_on": ["cardbridge", "orders-db"],
+      "version": "2.13.4", "previous_version": "2.13.3", "replicas": 4,
+      "config": {"db_pool_size": 40, "provider_timeout_ms": 4000}, "flags": {"three_ds_v2": true},
+      "baseline": {"error_rate": 0.3, "latency_p95": 380, "cpu": 29, "memory": 46, "rps": 61, "db_pool_in_use": 35}
+    },
+    {
+      "id": "catalog-api", "label": "Catalog", "tier": "app", "kind": "api", "team": "catalog",
+      "about": "Product details, prices and availability shown on shop pages.",
+      "depends_on": ["session-cache", "search-index"],
+      "version": "4.20.0", "previous_version": "4.19.2", "replicas": 5,
+      "config": {"cache_ttl_s": 300}, "flags": {},
+      "baseline": {"error_rate": 0.2, "latency_p95": 140, "cpu": 33, "memory": 41, "rps": 430, "cache_hit_rate": 94}
+    },
+    {
+      "id": "search-api", "label": "Search", "tier": "app", "kind": "api", "team": "search",
+      "about": "Free-text product search and filters.",
+      "depends_on": ["search-index", "session-cache"],
+      "version": "3.9.1", "previous_version": "3.9.0", "replicas": 4,
+      "config": {"query_timeout_ms": 1500}, "flags": {"semantic_rerank": false},
+      "baseline": {"error_rate": 0.3, "latency_p95": 210, "cpu": 42, "memory": 55, "rps": 190}
+    },
+    {
+      "id": "inventory-api", "label": "Inventory", "tier": "app", "kind": "api", "team": "fulfilment",
+      "about": "Stock levels and reservations.",
+      "depends_on": ["orders-db", "event-queue"],
+      "version": "6.1.0", "previous_version": "6.0.9", "replicas": 3,
+      "config": {"reservation_ttl_s": 600}, "flags": {},
+      "baseline": {"error_rate": 0.2, "latency_p95": 160, "cpu": 27, "memory": 39, "rps": 120}
+    },
+    {
+      "id": "auth-api", "label": "Sign-in", "tier": "app", "kind": "api", "team": "identity",
+      "about": "Sessions, sign-in and token checks for every other service.",
+      "depends_on": ["session-cache"],
+      "version": "9.0.3", "previous_version": "9.0.2", "replicas": 4,
+      "config": {"token_ttl_s": 900}, "flags": {},
+      "baseline": {"error_rate": 0.1, "latency_p95": 90, "cpu": 24, "memory": 36, "rps": 700}
+    },
+    {
+      "id": "notify-worker", "label": "Notifications", "tier": "app", "kind": "worker", "team": "fulfilment",
+      "about": "Sends order emails and texts by reading order events from the queue.",
+      "depends_on": ["event-queue"],
+      "version": "1.14.2", "previous_version": "1.14.1", "replicas": 2,
+      "config": {"batch_size": 50}, "flags": {},
+      "baseline": {"error_rate": 0.2, "latency_p95": 600, "cpu": 18, "memory": 33, "rps": 40, "queue_lag": 120}
+    },
+    {
+      "id": "orders-db", "label": "Orders database", "tier": "data", "kind": "postgres", "team": "data-platform",
+      "about": "PostgreSQL primary holding orders, payments and stock reservations.",
+      "depends_on": [],
+      "version": "15.6", "previous_version": "15.6", "replicas": 2,
+      "config": {"max_connections": 400}, "flags": {},
+      "baseline": {"error_rate": 0.0, "latency_p95": 14, "cpu": 41, "memory": 63, "rps": 2100, "connections": 180, "disk_used": 61, "replication_lag_s": 1}
+    },
+    {
+      "id": "session-cache", "label": "Session cache", "tier": "data", "kind": "redis", "team": "data-platform",
+      "about": "Redis holding sessions, baskets and cached catalog pages.",
+      "depends_on": [],
+      "version": "7.2", "previous_version": "7.2", "replicas": 3,
+      "config": {"maxmemory_policy": "allkeys-lru"}, "flags": {},
+      "baseline": {"error_rate": 0.0, "latency_p95": 3, "cpu": 22, "memory": 58, "rps": 9400, "cache_hit_rate": 96, "evictions_per_s": 2}
+    },
+    {
+      "id": "event-queue", "label": "Event queue", "tier": "data", "kind": "kafka", "team": "data-platform",
+      "about": "Kafka topics carrying order and stock events between services.",
+      "depends_on": [],
+      "version": "3.7", "previous_version": "3.7", "replicas": 3,
+      "config": {"retention_h": 72}, "flags": {},
+      "baseline": {"error_rate": 0.0, "latency_p95": 9, "cpu": 26, "memory": 49, "rps": 1300, "queue_lag": 80, "disk_used": 47}
+    },
+    {
+      "id": "search-index", "label": "Search index", "tier": "data", "kind": "opensearch", "team": "search",
+      "about": "OpenSearch cluster holding the product index.",
+      "depends_on": [],
+      "version": "2.13", "previous_version": "2.13", "replicas": 3,
+      "config": {"refresh_interval_s": 30}, "flags": {},
+      "baseline": {"error_rate": 0.1, "latency_p95": 45, "cpu": 47, "memory": 68, "rps": 520, "disk_used": 58}
+    },
+    {
+      "id": "cardbridge", "label": "Cardbridge", "tier": "external", "kind": "provider", "team": "external",
+      "about": "Third-party card payment provider. We can read its status but cannot change it.",
+      "depends_on": [],
+      "version": "n/a", "previous_version": "n/a", "replicas": 1,
+      "config": {}, "flags": {},
+      "baseline": {"error_rate": 0.2, "latency_p95": 260, "rps": 61}
+    }
+  ],
+  "noise_logs": [
+    {"level": "INFO", "msg": "health check ok"},
+    {"level": "INFO", "msg": "request completed status=200"},
+    {"level": "DEBUG", "msg": "config reload: no changes"},
+    {"level": "INFO", "msg": "autoscaler: desired replicas unchanged"}
+  ]
+}
