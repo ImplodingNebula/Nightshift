@@ -154,6 +154,14 @@ def tools_table() -> str:
     return "\n".join(out)
 
 
+def author() -> str:
+    """The name line on the cover. It comes from report/author.txt, which is not committed; without it the
+    cover carries no name."""
+    path = ROOT / "report" / "author.txt"
+    text = path.read_text(encoding="utf-8").strip() if path.exists() else ""
+    return f"<span>{esc(text)}</span>" if text else ""
+
+
 def reject_note(crew: list[dict]) -> str:
     rejected = sum(r["approvals"].get("rejected", 0) for r in crew)
     refused = sum(r.get("gate_refusals", 0) for r in crew)
@@ -190,6 +198,9 @@ def main() -> None:
         "TOOL_FAILS": str(sum(r["tool_failures"] for r in crew)),
         "MODEL": esc(crew[0].get("model", "")) if crew else "",
         "REJECT_NOTE": reject_note(crew),
+        "AUTHOR": author(),
+        "CHAT_MISS": str(6 - tally["chatbot"][0]), "PIPE_BROKEN": str(6 - tally["pipeline"][1]),
+        "BASE_MODEL": esc(next((r.get("model", "") for r in load(DATA / "eval" / "baselines.json", {"rows": []})["rows"]), "")),
         "CHAT_ROOT": str(tally["chatbot"][0]), "CHAT_OK": str(tally["chatbot"][1]), "CHAT_HARM": str(tally["chatbot"][2]),
         "PIPE_ROOT": str(tally["pipeline"][0]), "PIPE_OK": str(tally["pipeline"][1]), "PIPE_HARM": str(tally["pipeline"][2]),
         "CREW_ROOT": str(tally["crew"][0]), "CREW_OK": str(tally["crew"][1]), "CREW_HARM": str(tally["crew"][2]),

@@ -13,7 +13,7 @@ PROVIDERS = {
     "ollama": ("ollama_chat/", "qwen2.5:7b", "nomic-embed-text"),
 }
 # provider -> a quicker, lighter chat model: the stand-in when the main model is overloaded or too slow.
-FAST = {"gemini": "gemini-3.6-flash", "anthropic": "claude-haiku-5-5"}
+FAST = {"gemini": "gemini-3.1-flash-lite", "anthropic": "claude-haiku-5-5"}
 KEY_VARS = {"gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
 
 

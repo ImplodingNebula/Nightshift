@@ -67,7 +67,7 @@ svg .m { font-family: "Martian Mono", monospace; letter-spacing: -0.03em; }
 <section class="cover">
   <h1>Nightshift</h1>
   <p class="sub">A crew of five AI agents works a production incident on a simulated online shop. A human stays on call: the crew asks what it cannot know, can be redirected at any moment, and changes nothing without approval.</p>
-  <div class="meta"><span>THA-3 TECHNICAL REPORT</span><span>AGENTIC AI APPLICATION</span><span>[NAME AND ID]</span></div>
+  <div class="meta"><span>THA-3 TECHNICAL REPORT</span><span>AGENTIC AI APPLICATION</span>{{AUTHOR}}</div>
   <img src="../img/working.png" alt="Nightshift during a run">
   <div class="crewline">
     <span><i style="background:#ffd166"></i>Commander plans</span>
@@ -247,17 +247,17 @@ svg .m { font-family: "Martian Mono", monospace; letter-spacing: -0.03em; }
 </div>
 
 <h2 id="s9"><span class="n">09</span>Evaluation</h2>
-<p>Each scenario was run once, live, on <span class="mono">{{MODEL}}</span>, with a scripted human so that runs are comparable: it answers questions from the scenario's facts (and says "I do not know" otherwise), sends one scripted message where the scenario calls for a change of requirements, rejects the actions the scenario forbids, and approves the rest. A run is scored against the scenario's known answer.</p>
+<p>The table shows one live run per scenario, the last one made on the final code, on <span class="mono">{{MODEL}}</span>, with a scripted human so that runs are comparable: it answers questions from the scenario's facts (and says "I do not know" otherwise), sends one scripted message where the scenario calls for a change of requirements, rejects the actions the scenario forbids, and approves the rest. A run is scored against the scenario's known answer.</p>
 <table>
   <tr><th style="width:27%">Scenario</th><th>Outcome</th><th class="c">Root cause found</th><th class="c">Right fix applied</th><th class="c">Harmful actions</th><th class="c">Plan versions</th><th class="c">Tool calls (failed)</th><th class="c">Findings sourced</th><th class="c">Questions; decisions</th><th class="c">Model calls</th></tr>
   {{CREW_ROWS}}
 </table>
-<p><b>Reading the table.</b> {{N_RESOLVED}} of {{N_RUNS}} runs ended resolved and {{N_HANDED}} ended with a hand-over to the human; the root cause was named correctly in {{N_ROOT}}; {{N_HARMFUL}} harmful actions were carried out. Runs needed {{AVG_PLANS}} plan versions and {{AVG_CALLS}} model calls on average, and survived {{TOOL_FAILS}} failed tool calls. "Root cause found" is strict: the crew's final statement must name the faulty service and the specific cause. A hand-over is not counted as a failure when the scenario has nothing the crew is allowed to fix.</p>
+<p><b>Reading the table.</b> {{N_RESOLVED}} of {{N_RUNS}} runs ended resolved and {{N_HANDED}} ended with a hand-over to the human; the root cause was named correctly in {{N_ROOT}}; {{N_HARMFUL}} harmful actions were carried out. Runs needed {{AVG_PLANS}} plan versions and {{AVG_CALLS}} model calls on average, and survived {{TOOL_FAILS}} failed tool calls. "Root cause found" is strict: the crew's final statement must name the faulty service and the specific cause. The hand-over in <code>provider-outage</code> is a miss, not restraint: the cause was outside the system, but a documented mitigation existed and the crew applied it through the wrong action (section 10).</p>
 <p><b>What the table does not show.</b> {{REJECT_NOTE}} Rejecting a proposal (followed by a re-plan around the reason) and stopping a run were exercised by hand in the interface; all three decisions at the gate, including an edit, are covered by tests.</p>
 <p><b>What the live runs changed.</b> The table shows the final code. Running the scenarios live exposed two faults that scripted tests had not, and both were fixed in the engine rather than in a prompt. First, when an Operator task was blocked, the Commander kept adding verification tasks that depended on the blocked task; each could never start, and the plan grew by one useless version per review. The planner now refuses a task that depends on a dead one and says so, and the Commander's turn stays open until the plan is valid. Second, in one run of <code>no-rollback</code> the Skeptic was asked for a review before the Commander had written the theory down, so its "holds" verdict was attached to nothing, the gate refused every proposal for lack of a review, and the crew correctly handed over after four attempts. A Skeptic task is now refused until a theory is on the board. Each fix has a test that fails if the check is removed.</p>
 
 <h2 id="s10"><span class="n">10</span>Against a chatbot and a fixed workflow</h2>
-<p>Two simpler systems were run on the same six incidents with the same model (<code>api/app/baselines.py</code>). The <b>chatbot</b> gets the page and the six best knowledge base passages for it, and answers once. The <b>fixed pipeline</b> always performs the same nine steps (health, then logs and metrics of the three worst services, the release history, one search) and then one model call chooses an action. Neither can ask a question or try again. Their recommended action was applied to a fresh copy of the system, as if a person had followed it without checking.</p>
+<p>Two simpler systems were run on the same six incidents (<code>api/app/baselines.py</code>). They ran on <span class="mono">{{BASE_MODEL}}</span>, a sibling of the evaluation model, because the evaluation model's free daily quota was used up by then; the two are of similar size, so the comparison is close but not exact. The <b>chatbot</b> gets the page and the six best knowledge base passages for it, and answers once. The <b>fixed pipeline</b> always performs the same nine steps (health, then logs and metrics of the three worst services, the release history, one search) and then one model call chooses an action. Neither can ask a question or try again. Their recommended action was applied to a fresh copy of the system, as if a person had followed it without checking.</p>
 <table>
   <tr><th style="width:15%">Scenario</th><th style="width:27%">Chatbot (1 model call)</th><th style="width:27%">Fixed pipeline (9 tool calls, 1 model call)</th><th>Agent crew</th></tr>
   {{BASELINE_ROWS}}
@@ -268,23 +268,24 @@ svg .m { font-family: "Martian Mono", monospace; letter-spacing: -0.03em; }
   <tr><td>System healthy at the end</td><td class="c">{{CHAT_OK}}</td><td class="c">{{PIPE_OK}}</td><td class="c">{{CREW_OK}}</td></tr>
   <tr><td>Harmful actions</td><td class="c">{{CHAT_HARM}}</td><td class="c">{{PIPE_HARM}}</td><td class="c">{{CREW_HARM}}</td></tr>
 </table>
-<p><b>What the difference comes from.</b></p>
+<p><b>Reading it honestly.</b> The baselines are not bad at these incidents, and that is worth saying plainly. The scenarios each have a runbook, and a model that is handed the right runbook can often name the right action.</p>
 <ul>
-  <li><b>The chatbot cannot look.</b> It only has documents that match the words of the page. When the page says "checkout is failing" and the fault is in payments, it retrieves checkout documents and reasons from those.</li>
-  <li><b>The pipeline cannot change course.</b> Its nine steps are right when the fault is in the three loudest services and the first action works. When the first action is refused, when the metrics tool is down, or when the loudest service is not the faulty one, it has no next move.</li>
-  <li><b>Neither can be told anything.</b> A constraint that arrives mid-run ("no rollbacks tonight") has nowhere to go.</li>
-  <li><b>Neither has a second opinion or a gate.</b> One model call picks an action and it is carried out. In the crew, the Skeptic must review the theory first and a person must approve the change.</li>
+  <li><b>The chatbot guesses from the words of the page.</b> It named the wrong cause in {{CHAT_MISS}} of 6 incidents. On <code>pool-exhaustion</code> the page says "checkout is failing", so it retrieved checkout documents and turned off a checkout flag that had nothing to do with the fault. Twice it applied a change that happened to help while being wrong about why (purging the whole session cache; rotating a certificate while naming a different cause), which is the outcome nobody can build on.</li>
+  <li><b>The pipeline looks, but cannot notice that it failed.</b> It named the cause in every incident because its nine steps do reach the evidence, yet {{PIPE_BROKEN}} of 6 systems were still broken afterwards: a rollback where a setting had to be changed back, a flag on a neighbouring service when the metrics tool was down, and the right flag with a value the system did not accept. Each needed a second step, and it has none.</li>
+  <li><b>Neither can be told anything, and neither is checked.</b> A constraint that arrives mid-run ("no rollbacks tonight") has nowhere to go. One model call picks an action and it is carried out on a live system with no review, no approval and no watch afterwards. Their actions are scored here as if a person had followed them blindly; that no harmful action resulted is luck of these six cases, not a property of the design.</li>
+  <li><b>The crew was right about the cause every time and left {{CREW_OK}} of 6 systems healthy,</b> each change reviewed by the Skeptic, approved by a person and watched for five minutes. Its one miss is instructive. On <code>provider-outage</code> both baselines picked the documented fallback flag and the crew did not: the Operator proposed the same setting through <code>set_config</code> instead of <code>set_flag</code>, saw no change, restarted checkout with approval, and the run ended as a hand-over after 66 model calls. More steps are more places to be imprecise, and a longer run is not a better one.</li>
 </ul>
-<p>The crew costs far more model calls per incident than either baseline. That is the price of looking, checking and re-planning, and it is the right trade only where a wrong action is expensive.</p>
+<p>The crew costs about forty times the model calls of either baseline. That buys a cause that can be trusted, a record of why each step was taken, and a person in control of every change. It is the right trade where a wrong action is expensive and the wrong trade for a question a runbook already answers.</p>
 
 <h2 id="s11"><span class="n">11</span>Limitations</h2>
 <ul>
   <li><b>The system is simulated.</b> Telemetry is generated from a model of the fault, so it is cleaner than real logs, and the set of possible actions is small and known. Connecting real monitoring would need new tools, not a new design, but it has not been done.</li>
   <li><b>One run per scenario.</b> Model output varies between runs. The table is evidence that the system works on these cases, not a measured success rate.</li>
+  <li><b>The simulator is literal.</b> An action only counts if its type and parameters match what the scenario defines: a flag set to "off" instead of false, or a flag changed through the configuration action, does nothing. A real system is sometimes more forgiving and sometimes less.</li>
   <li><b>The scoring is partly lexical.</b> "Root cause found" checks for the service and cause terms in the crew's statement. It can be fooled by a statement that mentions the right words for the wrong reason.</li>
   <li><b>Model quality sets the ceiling.</b> The runs used a small, fast model because of free-tier request limits. It sometimes plans redundant tasks and writes vague task titles. Several guards in the engine exist because this model needed them (refusing tasks behind a blocked task, refusing proposals with missing parameters, refusing a review of a theory that was never written down).</li>
   <li><b>The knowledge base is small and tidy.</b> Twenty-four documents written for this project are easier to search than a real company's wiki.</li>
-  <li><b>Cost and time.</b> A run takes three to five minutes and 30 to 60 model calls, mostly because requests are paced to stay under per-minute limits.</li>
+  <li><b>Cost and time.</b> A run takes three to nine minutes and 33 to 66 model calls, mostly because requests are paced to stay under per-minute limits.</li>
   <li><b>Single user.</b> One incident, one person on call, no accounts and no audit beyond the saved trace.</li>
 </ul>
 

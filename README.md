@@ -144,6 +144,7 @@ saved run:
 api/.venv/Scripts/python report/build.py     # writes report/out/report.html
 ```
 
+To put a name on the cover, write it in `report/author.txt` (not committed) before building.
 Open `report/out/report.html` through a local web server and print it to PDF (A4, background
 graphics on). `report/print.sh` does both steps with `playwright-cli`.
 
