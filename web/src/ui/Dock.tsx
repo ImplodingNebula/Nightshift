@@ -2,12 +2,12 @@
 
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { AGENTS } from '../lib/agents'
+import { AGENTS, HEALTH_COLOR } from '../lib/agents'
 import { compact, describeAction, hhmm, minutesBetween, nameOf, paramList, plural } from '../lib/format'
 import { useStore } from '../store'
 import { AGENT_IDS } from '../types'
-import type { Approval, Question, RunState } from '../types'
-import { AgentName, Cite, Icon, Matrix } from './bits'
+import type { Approval, Health, Question, RunState } from '../types'
+import { AgentIcon, AgentName, Cite, Fold, Icon, Matrix } from './bits'
 
 const EASE = [0.45, 0, 0.2, 1] as const
 
@@ -20,6 +20,7 @@ function Crew({ run }: { run: RunState }) {
         const a = run.agents[id]
         const on = a.state !== 'idle'
         const where = a.target && services?.some((s) => s.id === a.target) ? a.target : null
+        const place = where ? nameOf(where) : a.target === 'lib' ? 'Knowledge base' : on ? 'Desk' : ''
         return (
           <li
             key={id}
@@ -29,14 +30,21 @@ function Crew({ run }: { run: RunState }) {
             onMouseLeave={() => where && setHover(null)}
           >
             <div className="member-head">
-              <b>{AGENTS[id].name}</b>
+              <b>
+                <AgentIcon id={id} />
+                {AGENTS[id].name}
+              </b>
               {a.state === 'thinking' && <Matrix />}
               {a.state === 'waiting' && <Icon name="wait" />}
+              {!on && <span className="calls num" title={plural(a.calls, 'tool call')}>{a.calls}</span>}
             </div>
             <p className="doing">{on ? a.doing || 'thinking' : AGENTS[id].role}</p>
-            <p className="where">
-              {on ? [a.task, where ? nameOf(where) : a.target === 'lib' ? 'Knowledge base' : null].filter(Boolean).join('  ') || 'at the desk' : `${plural(a.calls, 'tool call')}`}
-            </p>
+            {on && (
+              <p className="where">
+                {a.task && <i className="num">{a.task}</i>}
+                <em>{place}</em>
+              </p>
+            )}
           </li>
         )
       })}
@@ -59,8 +67,8 @@ function Ask({ q, readOnly }: { q: Question; readOnly: boolean }) {
         <AgentName id="commander" />
         <span>needs an answer before planning further</span>
       </div>
-      <h2>{q.question}</h2>
-      {q.why && <p className="why">{q.why}</p>}
+      <h2 className="lit">{q.question}</h2>
+      {q.why && <Fold className="why" text={q.why} lines={2} />}
       {readOnly ? (
         <p className="replay-note">Replay: the person on call answers next.</p>
       ) : (
@@ -117,32 +125,63 @@ function Gate({ a, readOnly }: { a: Approval; readOnly: boolean }) {
     setSent(true)
     void decide(a.id, decision, decision === 'modified' ? edited : undefined, note.trim())
   }
+  const health = useStore((s) => (a.service ? s.run?.health[a.service] : undefined))
+  const shown = paramList(edited)
   return (
     <div className="turn gate">
       <div className="turn-head">
         <AgentName id={a.by} />
-        <span>{isUpdate ? 'wants to post a status update' : 'wants to change the system'}. Nothing happens until you decide.</span>
+        <span>{isUpdate ? 'wants to post a status update' : 'wants to change the system'}</span>
+        <span className="held">Nothing happens until you decide</span>
       </div>
-      <h2>
-        {isUpdate ? `Post to ${String(a.params?.audience ?? 'the status page')}` : describeAction(a.action, a.service, edited)}
-        {!isUpdate && paramList(edited).length > 0 && <span className="params num">{paramList(edited).join('   ')}</span>}
-      </h2>
-      {!isUpdate && actions?.[a.action] && <p className="why">{actions[a.action].replace(/\s*params:.*$/, '')}</p>}
+      <h2 className="lit">{isUpdate ? `Post to ${String(a.params?.audience ?? 'the status page')}` : describeAction(a.action, a.service, edited)}</h2>
+      {!isUpdate && (
+        <div className="change">
+          {a.service && (
+            <span className="target">
+              {nameOf(a.service)}
+              {health && <Vital h={health} />}
+            </span>
+          )}
+          {shown.map((pair) => {
+            const [k, ...v] = pair.split(' = ')
+            return (
+              <span key={k} className="param num">
+                <i>{k}</i>
+                {v.join(' = ')}
+              </span>
+            )
+          })}
+          {actions?.[a.action] && <span className="kind">{actions[a.action].replace(/\s*params:.*$/, '')}</span>}
+        </div>
+      )}
       {isUpdate && mode !== 'edit' && <p className="draft">{String(a.params?.text ?? '')}</p>}
       <dl className="case">
-        <div>
-          <dt>Why</dt>
-          <dd>{a.rationale || 'No reason given.'}</dd>
+        <div className="why-card">
+          <dt>
+            <Icon name="why" /> Why
+          </dt>
+          <dd>
+            <Fold text={a.rationale || 'No reason given.'} lines={3} />
+          </dd>
         </div>
         {!isUpdate && (
           <>
-            <div>
-              <dt>Risk</dt>
-              <dd>{a.risk || 'Not stated.'}</dd>
+            <div className="risk-card">
+              <dt>
+                <Icon name="risk" /> Risk
+              </dt>
+              <dd>
+                <Fold text={a.risk || 'Not stated.'} lines={3} />
+              </dd>
             </div>
-            <div>
-              <dt>How to undo</dt>
-              <dd>{a.rollback_plan || 'Not stated.'}</dd>
+            <div className="undo-card">
+              <dt>
+                <Icon name="undo" /> How to undo
+              </dt>
+              <dd>
+                <Fold text={a.rollback_plan || 'Not stated.'} lines={3} />
+              </dd>
             </div>
           </>
         )}
@@ -208,6 +247,16 @@ function Gate({ a, readOnly }: { a: Approval; readOnly: boolean }) {
   )
 }
 
+/** The current reading of a service, in its health colour. */
+function Vital({ h }: { h: Health }) {
+  const text = h.status === 'ok' ? 'healthy' : h.error_rate >= 1 ? `${h.error_rate.toFixed(0)}% errors` : `${Math.round(h.latency_p95)} ms`
+  return (
+    <b className="num" style={{ color: h.status === 'ok' ? undefined : HEALTH_COLOR[h.status] }}>
+      {text}
+    </b>
+  )
+}
+
 function Say() {
   const say = useStore((s) => s.say)
   const [text, setText] = useState('')
@@ -251,39 +300,61 @@ function Debrief({ run }: { run: RunState }) {
         : run.outcome === 'stopped'
           ? 'Stopped'
           : 'The run could not continue'
+  const summary = run.resolved?.summary || run.summary
   return (
     <div className={`turn debrief ${ok ? 'ok' : 'not'}`}>
-      <h2>{head}</h2>
-      <p className="why">{run.resolved?.summary || run.summary}</p>
+      <h2 className="lit">{head}</h2>
+      {summary && <Fold className="why" text={summary} lines={2} />}
       {run.needs && <p className="needs">{run.needs}</p>}
       <dl className="case">
         {run.resolved && (
           <>
             <div>
               <dt>The crew's root cause</dt>
-              <dd>{run.resolved.root_cause}</dd>
+              <dd>
+                <Fold text={run.resolved.root_cause} lines={3} />
+              </dd>
             </div>
             <div>
               <dt>The fix</dt>
-              <dd>{run.resolved.fix}</dd>
+              <dd>
+                <Fold text={run.resolved.fix} lines={3} />
+              </dd>
             </div>
           </>
         )}
         {run.truth && (
-          <div>
+          <div className="truth">
             <dt>What was actually wrong</dt>
-            <dd>{run.truth.root_cause}</dd>
+            <dd>
+              <Fold text={run.truth.root_cause} lines={3} />
+            </dd>
           </div>
         )}
       </dl>
       {d && (
         <ul className="stats">
-          <li><b>{d.plan_revisions}</b> plan versions</li>
-          <li><b>{d.tool_calls}</b> tool calls{d.tool_failures > 0 && `, ${d.tool_failures} failed`}</li>
-          <li><b>{d.findings_verified}/{d.findings}</b> findings sourced</li>
-          <li><b>{decisions}</b> {decisions === 1 ? 'decision' : 'decisions'} by you</li>
-          <li><b>{d.model_calls}</b> model calls</li>
-          <li><b>{compact(d.tokens_in + d.tokens_out)}</b> tokens</li>
+          <li>
+            <b>{d.plan_revisions}</b> plan versions
+          </li>
+          <li>
+            <b>{d.tool_calls}</b> tool calls{d.tool_failures > 0 && `, ${d.tool_failures} failed`}
+          </li>
+          <li>
+            <b>
+              {d.findings_verified}/{d.findings}
+            </b>{' '}
+            findings sourced
+          </li>
+          <li>
+            <b>{decisions}</b> {decisions === 1 ? 'decision' : 'decisions'} by you
+          </li>
+          <li>
+            <b>{d.model_calls}</b> model calls
+          </li>
+          <li>
+            <b>{compact(d.tokens_in + d.tokens_out)}</b> tokens
+          </li>
         </ul>
       )}
       <div className="actions">

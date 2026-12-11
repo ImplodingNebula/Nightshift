@@ -3,12 +3,15 @@ import { Suspense, lazy, useEffect } from 'react'
 import { useStore } from './store'
 import Dock from './ui/Dock'
 import Drawer from './ui/Drawer'
+import Writeup from './ui/Writeup'
+import { SceneWait } from './ui/bits'
 import KnowSheet from './ui/KnowSheet'
 import PlanSheet from './ui/PlanSheet'
 import Start from './ui/Start'
 import { AGENTS } from './lib/agents'
 import { AGENT_IDS } from './types'
 import TopBar from './ui/TopBar'
+import ViewControls from './ui/ViewControls'
 
 // The 3D floor is loaded after the panels so the screen is usable before WebGL is ready.
 const Scene = lazy(() => import('./scene/Scene'))
@@ -30,9 +33,16 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <Suspense fallback={<div className="scene" />}>
+      <Suspense
+        fallback={
+          <div className={`scene ${running ? '' : 'idle'}`}>
+            <SceneWait />
+          </div>
+        }
+      >
         <Scene />
       </Suspense>
+      <ViewControls running={running} />
       {running ? (
         <>
           <TopBar />
@@ -40,6 +50,7 @@ export default function App() {
           <PlanSheet />
           <KnowSheet />
           <Dock />
+          <Writeup />
           <Drawer />
         </>
       ) : (
@@ -82,6 +93,7 @@ function Key() {
       <li>
         <i className="chip">T3</i> a task
       </li>
+      <li className="how">drag to turn, scroll to zoom</li>
     </ul>
   )
 }

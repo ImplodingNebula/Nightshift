@@ -1,5 +1,5 @@
 // Opens the source behind a citation: a knowledge base document with the cited passage marked,
-// or the telemetry a tool returned. Also shows the incident write-up.
+// or the telemetry a tool returned.
 
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
@@ -90,18 +90,57 @@ function KbView({ source }: { source: Source }) {
   )
 }
 
-export default function Drawer() {
+/** The source that is open: what it says, where it came from, and a way to close it. */
+export function SourcePane() {
   const doc = useStore((s) => s.doc)
-  const openDoc = useStore((s) => s.openDoc)
   const source = useStore((s) => (s.doc ? s.run?.sources[s.doc.ref] : undefined))
-  const writeup = useStore((s) => s.run?.writeup)
+  // While the pane slides away there is no open source any more: it keeps showing the last one,
+  // so what leaves the screen is the source and not an empty box.
+  const last = useRef<{ ref: string; source: Source } | null>(null)
+  if (doc && source) last.current = { ref: doc.ref, source }
+  if (!last.current) return null
+  return <SourceBody key={last.current.ref} at={last.current.ref} source={last.current.source} />
+}
+
+function SourceBody({ at, source }: { at: string; source: Source }) {
+  const openDoc = useStore((s) => s.openDoc)
+  return (
+    <>
+      <header>
+        <div>
+          <h2>{source.summary}</h2>
+          <p className="num ref">{at.replace(/^KB:/, '')}</p>
+        </div>
+        <button type="button" className="btn small ghost" onClick={() => openDoc(null)} aria-label="Close this source">
+          <Icon name="close" />
+        </button>
+      </header>
+      <div className="scroll">
+        {source.ref.startsWith('KB:') ? (
+          <KbView source={source} />
+        ) : (
+          <>
+            <p className="doc-meta">
+              <span className="num">{words(source.tool)}</span> fetched by <AgentName id={source.by} />
+              {source.service && <span className="num"> on {source.service}</span>}
+            </p>
+            <Value value={source.detail} />
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** A source opened from the panels slides in from the right. (The write-up shows its sources beside itself.) */
+export default function Drawer() {
+  const openDoc = useStore((s) => s.openDoc)
+  const show = useStore((s) => !s.reading && !!s.doc && !!s.run?.sources[s.doc.ref])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && openDoc(null)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [openDoc])
-  const isWriteup = doc?.ref === 'writeup'
-  const show = !!doc && (isWriteup ? !!writeup : !!source)
   return (
     <AnimatePresence>
       {show && (
@@ -114,30 +153,7 @@ export default function Drawer() {
           exit={{ opacity: 0, x: 28 }}
           transition={{ duration: 0.4, ease: [0.45, 0, 0.2, 1] }}
         >
-          <header>
-            <div>
-              <h2>{isWriteup ? writeup!.title : source!.summary}</h2>
-              <p className="num ref">{isWriteup ? writeup!.id : doc!.ref.replace(/^KB:/, '')}</p>
-            </div>
-            <button type="button" className="btn small ghost" onClick={() => openDoc(null)} aria-label="Close">
-              <Icon name="close" />
-            </button>
-          </header>
-          <div className="scroll">
-            {isWriteup ? (
-              <Markdown text={writeup!.markdown} />
-            ) : source!.ref.startsWith('KB:') ? (
-              <KbView source={source!} />
-            ) : (
-              <>
-                <p className="doc-meta">
-                  <span className="num">{words(source!.tool)}</span> fetched by <AgentName id={source!.by} />
-                  {source!.service && <span className="num"> on {source!.service}</span>}
-                </p>
-                <Value value={source!.detail} />
-              </>
-            )}
-          </div>
+          <SourcePane />
         </motion.aside>
       )}
     </AnimatePresence>

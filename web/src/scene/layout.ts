@@ -1,4 +1,6 @@
-// Where everything stands on the floor. Four rows from back to front: edge, services, data, external.
+// Where everything stands on the floor. Behind the system is the crew's own row (the Commander's
+// desk and the knowledge base); the system itself is four rows from back to front: edge, services,
+// data, external.
 
 import { Vector3 } from 'three'
 import type { AgentId, SystemInfo } from '../types'
@@ -14,17 +16,26 @@ export const TIER_Z = { edge: -8.8, app: -2.9, data: 3.6, external: 8.2 } as con
 export const TIER_LABEL = { edge: 'Edge', app: 'Services', data: 'Data', external: 'Third party' } as const
 export const TIER_X = -13.2
 
-/** The knowledge base shelf and the Commander's desk are places on the floor too. */
-export const LIB = new Vector3(-9.6, 0, 8.6)
-export const DESK = new Vector3(0.5, 0, -14)
+/**
+ * The Commander's desk and the knowledge base are not part of the system the crew is fixing: they
+ * are where the crew works from. They stand in a row of their own behind it.
+ */
+export const CREW_Z = -14.4
+export const DESK = new Vector3(-5.4, 0, CREW_Z)
+export const LIB = new Vector3(4.2, 0, CREW_Z - 0.2)
 
-/** Each agent's light hangs from its own point above the floor. */
-export const RIGS: Record<AgentId, Vector3> = {
-  commander: new Vector3(0.5, 15, -17),
-  investigator: new Vector3(-9, 17, -8),
-  librarian: new Vector3(-16, 14, 4),
-  operator: new Vector3(10, 17, -8),
-  skeptic: new Vector3(1, 19, 13),
+/**
+ * Each agent's lamp hangs above whatever it is lighting, so its cone comes straight down onto the
+ * thing instead of crossing the floor. Each leans a little its own way, so two agents on the same
+ * service show as two cones.
+ */
+export const LAMP_HEIGHT = 8.5
+export const LEAN: Record<AgentId, [number, number]> = {
+  commander: [0, -1.1],
+  investigator: [-1.6, -0.7],
+  librarian: [1.3, -1.2],
+  operator: [1.7, -0.5],
+  skeptic: [-0.4, 1.5],
 }
 
 export function place(system: SystemInfo): Map<string, Vector3> {

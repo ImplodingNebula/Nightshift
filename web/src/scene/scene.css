@@ -3,8 +3,22 @@
   inset: 0;
   background: var(--ground);
 }
+/* The floor is drawn behind a veil until the camera is in place, then let through. */
+.stage {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.9s var(--ease);
+}
+.scene.ready .stage {
+  opacity: 1;
+}
 .scene canvas {
   display: block;
+  cursor: grab;
+}
+.scene canvas:active {
+  cursor: grabbing;
 }
 .labels {
   position: absolute;
@@ -57,17 +71,191 @@
   font: 450 11px/1.2 var(--sans);
   color: var(--ink-3);
 }
-.svc .about {
-  max-width: 230px;
+/* Said for a few seconds on a service when a change lands on it. */
+.svc .landed {
+  padding: 1px 6px 2px;
+  border-radius: 999px;
+  font: 600 11px/1.25 var(--sans);
+  color: #05070d;
+  background: var(--ope);
+  animation: arrive 0.4s var(--ease) both;
+}
+.svc .landed.no {
+  background: var(--warn);
+}
+
+/* Another service is singled out and this one has nothing to do with it. */
+.svc.far {
+  opacity: 0.3;
+}
+
+/* The card for the service under the pointer: what it is, how it is doing, what it is wired to. */
+.card-wrap {
+  pointer-events: none;
+}
+.cardbox {
+  --c: var(--cool);
+  position: relative;
+}
+.cardbox.degraded {
+  --c: var(--warn);
+}
+.cardbox.failing {
+  --c: var(--bad);
+}
+.hovercard {
+  position: relative;
+  display: grid;
+  gap: 7px;
+  width: 280px;
+  padding: 11px 13px 12px;
+  text-align: left;
+  background: linear-gradient(168deg, color-mix(in oklab, var(--c) 17%, #0a0e19), #080b14 58%);
+  border: 1px solid color-mix(in oklab, var(--c) 42%, var(--line));
+  border-radius: 11px;
+  box-shadow: 0 18px 40px -18px #000, inset 0 1px 0 #ffffff12;
+  animation: card-in 0.24s 0.1s var(--ease) both;
+}
+/* Where the line lands on the card: a short bright bar on that edge. */
+.hovercard::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--tie, 50%) - 9px);
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--c) 55%, #fff);
+  box-shadow: 0 0 10px color-mix(in oklab, var(--c) 70%, transparent);
+}
+.hovercard[data-side='right']::before {
+  left: -2px;
+}
+.hovercard[data-side='left']::before {
+  right: -2px;
+}
+.hovercard[data-side='below']::before,
+.hovercard[data-side='above']::before {
+  top: -2px;
+  left: calc(var(--tie, 50%) - 9px);
+  width: 18px;
+  height: 3px;
+}
+.hovercard[data-side='above']::before {
+  top: auto;
+  bottom: -2px;
+}
+/* The line from the service to its card: out at an angle, then level. A dark line under the
+   bright one keeps it readable over anything that glows. */
+.lead {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
+.lead path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: lead-in 0.26s var(--ease) both;
+}
+.lead .under {
+  stroke: #03050a;
+  stroke-width: 5.5;
+  opacity: 0.82;
+}
+.lead .over {
+  stroke: color-mix(in oklab, var(--c) 45%, #fff);
+  stroke-width: 1.75;
+  filter: drop-shadow(0 0 3px color-mix(in oklab, var(--c) 80%, transparent));
+}
+.lead .halo {
+  fill: #03050ab8;
+  stroke: color-mix(in oklab, var(--c) 60%, #fff);
+  stroke-width: 1.25;
+}
+.lead .spot {
+  fill: color-mix(in oklab, var(--c) 35%, #fff);
+}
+@keyframes lead-in {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+.hovercard header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hovercard header b {
+  font: 660 15px/1.2 var(--sans);
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+.hovercard header i {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 600 11px/1.2 var(--sans);
+  font-style: normal;
+  color: color-mix(in oklab, var(--c) 70%, #fff);
+  background: color-mix(in oklab, var(--c) 18%, transparent);
+}
+.hovercard code {
+  margin-top: -5px;
+  font: 500 11px/1.2 var(--mono);
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+}
+.hovercard p {
+  font: 400 12.5px/1.42 var(--sans);
+  color: #d5dcee;
+  text-wrap: pretty;
+}
+.hovercard dl {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: 8px;
+  margin: 1px 0;
+  padding: 8px 0;
+  border-block: 1px solid #ffffff14;
+}
+.hovercard dt {
+  font: 500 11px/1.2 var(--sans);
+  color: var(--ink-3);
+}
+.hovercard dd {
   margin-top: 3px;
-  padding: 6px 8px;
-  white-space: normal;
-  text-align: center;
-  font: 400 12px/1.4 var(--sans);
+  font: 560 12.5px/1.1 var(--mono);
+  letter-spacing: -0.03em;
   color: var(--ink);
-  background: var(--sheet);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+}
+.hovercard .off dd {
+  color: var(--c);
+}
+.hovercard .wires {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.hovercard .wires span {
+  margin-right: 4px;
+  color: var(--ink-3);
+}
+.hovercard .wires.quiet {
+  color: var(--ink-3);
 }
 .svc.place .name {
   color: var(--ink-2);
@@ -89,9 +277,14 @@
 .flag.blocked {
   border-style: dashed;
 }
+.tier.crew {
+  color: var(--ink-2);
+}
 .tier {
-  font: 500 11px/1 var(--sans);
-  color: var(--ink-3);
+  --c: var(--ink-3);
+  font: 600 11px/1 var(--sans);
+  letter-spacing: 0.02em;
+  color: color-mix(in oklab, var(--c) 62%, var(--ink-3));
   white-space: nowrap;
 }
 
@@ -107,7 +300,7 @@
   max-width: 250px;
   padding: 6px 9px 7px;
   transform: translate(-50%, calc(-100% - 20px - var(--lift)));
-  background: #080b14f2;
+  background: linear-gradient(165deg, color-mix(in oklab, var(--c) 20%, #080b14), #080b14 72%);
   border: 1px solid color-mix(in oklab, var(--c) 55%, transparent);
   border-radius: 7px;
   opacity: 0;
@@ -156,5 +349,10 @@
   .flag,
   .tag {
     transition: none;
+  }
+  .hovercard,
+  .lead path,
+  .svc .landed {
+    animation: none;
   }
 }

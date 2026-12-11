@@ -50,6 +50,8 @@ interface Store {
   error: string | null
   /** The source currently opened from a citation chip. */
   doc: DocView | null
+  /** The incident write-up is open in the middle of the screen. */
+  reading: boolean
   /** Highlight shared between the map and the panels. */
   hover: string | null
 
@@ -58,19 +60,25 @@ interface Store {
   /** Plays a saved run back. With `until`, jumps straight to that event number and pauses there. */
   replay: (id: string, until?: number) => Promise<void>
   togglePause: () => void
+  /** Takes a replay straight to its last event. */
+  skipToEnd: () => void
   answer: (id: string, text: string) => Promise<void>
   decide: (id: string, decision: 'approved' | 'modified' | 'rejected', params?: Record<string, unknown>, note?: string) => Promise<void>
   say: (text: string) => Promise<void>
   stop: () => Promise<void>
   leave: () => void
   setSpeed: (speed: number) => void
+  /** Opens a source by its code, or the write-up with 'writeup'; null closes the source. */
   openDoc: (ref: string | null) => void
+  closeReading: () => void
   setHover: (id: string | null) => void
   clearError: () => void
 }
 
 let source: EventSource | null = null
 let playToken = 0
+/** The replay (by its play token) that has been asked to jump to its end. */
+let rush = 0
 
 export const useStore = create<Store>((set, get) => {
   const services = () => new Set((get().system?.services ?? []).map((s) => s.id))
@@ -95,6 +103,7 @@ export const useStore = create<Store>((set, get) => {
     paused: false,
     error: null,
     doc: null,
+    reading: false,
     hover: null,
 
     load: async () => {
@@ -117,7 +126,7 @@ export const useStore = create<Store>((set, get) => {
       try {
         closeStreams()
         const { id } = await api<{ id: string }>('/api/runs', { scenario, page })
-        set({ mode: 'live', run: emptyRun(), doc: null, error: null })
+        set({ mode: 'live', run: emptyRun(), doc: null, reading: false, error: null })
         source = new EventSource(`/api/runs/${id}/events`)
         source.onmessage = (msg) => {
           const event = JSON.parse(msg.data) as RunEvent
@@ -140,7 +149,7 @@ export const useStore = create<Store>((set, get) => {
       try {
         closeStreams()
         const trace = await api<{ events: RunEvent[] }>(`/api/runs/${id}/trace`)
-        set({ mode: 'replay', run: emptyRun(), doc: null, error: null, paused: false })
+        set({ mode: 'replay', run: emptyRun(), doc: null, reading: false, error: null, paused: false })
         const token = ++playToken
         if (until) {
           const known = services()
@@ -151,18 +160,30 @@ export const useStore = create<Store>((set, get) => {
         // Bookkeeping events are applied together with the next visible one.
         const quiet = new Set(['model.call', 'world.updated', 'agent.state', 'hypothesis.updated', 'plan.reviewed'])
         const floor: Record<string, number> = { 'tool.call': 0.7, 'tool.result': 0.45, 'question.answered': 2.5, 'approval.resolved': 3.5 }
+        // Waits in short steps, so a request to skip to the end (or to leave) is heard at once.
+        const going = () => token === playToken && rush !== token
+        const wait = async (ms: number) => {
+          const end = Date.now() + ms
+          while (going() && Date.now() < end) await new Promise((done) => setTimeout(done, Math.min(80, Math.max(end - Date.now(), 1))))
+        }
         let last = 0
-        for (const event of trace.events) {
+        for (let i = 0; i < trace.events.length; i++) {
+          const event = trace.events[i]
           if (until && event.seq <= until) {
             last = event.ts
             continue
           }
-          if (!quiet.has(event.type)) {
-            const gap = Math.min(Math.max(event.ts - last, floor[event.type] ?? 0.3), 2.4) * 1000
-            await new Promise((done) => setTimeout(done, gap / get().speed))
-          }
-          while (get().paused && token === playToken) await new Promise((done) => setTimeout(done, 120))
+          if (!quiet.has(event.type)) await wait((Math.min(Math.max(event.ts - last, floor[event.type] ?? 0.3), 2.4) * 1000) / get().speed)
+          while (get().paused && going()) await wait(120)
           if (token !== playToken) return
+          if (rush === token) {
+            // Everything that is left, in one step.
+            const known = services()
+            let state = get().run ?? emptyRun()
+            for (const rest of trace.events.slice(i)) state = reduce(state, rest, known)
+            set({ run: state, paused: false })
+            return
+          }
           last = event.ts
           apply(event)
         }
@@ -172,6 +193,9 @@ export const useStore = create<Store>((set, get) => {
     },
 
     togglePause: () => set((st) => ({ paused: !st.paused })),
+    skipToEnd: () => {
+      if (get().mode === 'replay') rush = playToken
+    },
 
     answer: async (id, text) => {
       const run = get().run
@@ -217,12 +241,13 @@ export const useStore = create<Store>((set, get) => {
 
     leave: () => {
       closeStreams()
-      set({ mode: 'idle', run: null, doc: null })
+      set({ mode: 'idle', run: null, doc: null, reading: false })
       api<RunMeta[]>('/api/runs').then((saved) => set({ saved })).catch(() => {})
     },
 
     setSpeed: (speed) => set({ speed }),
-    openDoc: (ref) => set({ doc: ref ? { ref } : null }),
+    openDoc: (ref) => (ref === 'writeup' ? set({ reading: true, doc: null }) : set({ doc: ref ? { ref } : null })),
+    closeReading: () => set({ reading: false, doc: null }),
     setHover: (hover) => set({ hover }),
     clearError: () => set({ error: null }),
   }

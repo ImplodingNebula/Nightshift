@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import { AGENTS } from '../lib/agents'
+import { hhmm } from '../lib/format'
 import { useStore } from '../store'
 import { AGENT_IDS } from '../types'
+import { AgentIcon, Icon } from './bits'
 
 const OUTCOME: Record<string, string> = {
   resolved: 'resolved',
@@ -28,26 +30,55 @@ export default function Start() {
     if (chosen) setPage(chosen.page)
   }, [chosen])
   const finished = saved.filter((r) => !r.live)
+  const edited = !!chosen && page.trim() !== chosen.page.trim()
 
   return (
     <>
       <main className="sheet start">
         <div className="intro">
-          <h1>Nightshift</h1>
+          <h1 className="lit">Nightshift</h1>
           <p>
-            Five AI agents work a simulated production incident at {system?.company ?? 'an online shop'}, an invented company. You are the engineer on call: they ask you what they
-            cannot know, you can redirect them at any time, and nothing in the system changes without your approval.
+            Five AI agents work a simulated production incident at {system?.company ?? 'an online shop'}, an invented company. You are the engineer on call.
           </p>
         </div>
 
+        {/* The three things that make this a shift and not a chat. */}
+        <ul className="rules">
+          <li>
+            <Icon name="ask" />
+            <b>They ask</b>
+            <span>when only you can know</span>
+          </li>
+          <li>
+            <Icon name="steer" />
+            <b>You steer</b>
+            <span>redirect them at any time</span>
+          </li>
+          <li>
+            <Icon name="gate" />
+            <b>You approve</b>
+            <span>before anything changes</span>
+          </li>
+        </ul>
+
         <section>
-          <h2>Pick an incident</h2>
+          <h2>
+            <i className="step">1</i>Pick an incident
+          </h2>
+          <p className="lede">What is really broken. The crew is not told: it has to find out.</p>
           <ul className="scenarios" role="radiogroup" aria-label="Incident">
             {scenarios.map((s) => (
               <li key={s.id}>
                 <button type="button" role="radio" aria-checked={chosen?.id === s.id} onClick={() => setPick(s.id)}>
                   <b>{s.title}</b>
-                  <em>Tests: {s.demonstrates.join(', ').toLowerCase()}</em>
+                  {/* What the incident puts to the test, shown for the one that is picked. */}
+                  {chosen?.id === s.id && (
+                    <span className="tests">
+                      {s.demonstrates.map((d) => (
+                        <i key={d}>{d.toLowerCase()}</i>
+                      ))}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
@@ -56,10 +87,23 @@ export default function Start() {
 
         <section>
           <h2>
-            <label htmlFor="page">The page you were woken with</label>
+            <i className="step">2</i>
+            <label htmlFor="page">Send the page</label>
           </h2>
-          <textarea id="page" rows={3} value={page} onChange={(e) => setPage(e.target.value)} />
-          <p className="hint">It is vague on purpose. Edit it to change what the crew is told.</p>
+          <p className="lede">The only thing the crew is told at the start. It is vague on purpose; change it to test them.</p>
+          <div className={`pager ${edited ? 'edited' : ''}`}>
+            <div className="pager-head">
+              <Icon name="page" />
+              <b>Page</b>
+              <span>to the engineer on call{chosen?.start_clock ? `, ${hhmm(chosen.start_clock)}` : ''}</span>
+              {edited && (
+                <button type="button" onClick={() => setPage(chosen!.page)}>
+                  Restore
+                </button>
+              )}
+            </div>
+            <textarea id="page" rows={3} value={page} onChange={(e) => setPage(e.target.value)} />
+          </div>
           <div className="actions">
             <button
               type="button"
@@ -91,7 +135,7 @@ export default function Start() {
                     <b>{r.title}</b>
                     <span className={`num outcome ${r.outcome}`}>{OUTCOME[r.outcome] ?? r.outcome}</span>
                     <span className="num">
-                      {r.events} events, {r.model}
+                      {r.events} events <i>{r.model}</i>
                     </span>
                   </button>
                 </li>
@@ -103,17 +147,25 @@ export default function Start() {
       </main>
 
       <aside className="sheet legend" aria-label="The crew">
-        <h2>The crew</h2>
+        <header>
+          <h2>The crew</h2>
+          <span className="count">five agents, one light each</span>
+        </header>
         <ul>
-          {AGENT_IDS.map((id) => (
-            <li key={id}>
-              <i style={{ background: AGENTS[id].color }} />
-              <b style={{ color: AGENTS[id].color }}>{AGENTS[id].name}</b>
-              <span>{AGENTS[id].role}</span>
+          {AGENT_IDS.map((id, i) => (
+            <li key={id} style={{ ['--c' as string]: AGENTS[id].color, animationDelay: `${0.2 + i * 0.07}s` }}>
+              <span className="mark">
+                <AgentIcon id={id} />
+              </span>
+              <b>{AGENTS[id].name}</b>
+              <span className="role">{AGENTS[id].role}</span>
             </li>
           ))}
         </ul>
-        <p className="hint">Each agent is a light of its own colour. Where its light lands on the map is what it is working on.</p>
+        <p className="reads">
+          <i aria-hidden="true" />
+          Where a light lands on the map is what that agent is working on.
+        </p>
       </aside>
     </>
   )

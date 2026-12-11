@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react'
 import { hhmm } from '../lib/format'
 import { useStore } from '../store'
 import type { Challenge, Conflict, Evidence } from '../types'
-import { AgentName, Cite } from './bits'
+import { AGENTS } from '../lib/agents'
+import { AgentName, Cite, Fold } from './bits'
 
 type Item =
   | { kind: 'evidence'; seq: number; e: Evidence }
@@ -24,7 +25,7 @@ function EvidenceCard({ e }: { e: Evidence }) {
           </span>
         )}
       </div>
-      <p>{e.claim}</p>
+      <Fold text={e.claim} lines={3} />
       <div className="cites">
         {e.refs.map((r) => (
           <Cite key={r} id={r} />
@@ -60,12 +61,22 @@ export default function KnowSheet() {
         <button type="button" role="tab" aria-selected={tab === 'activity'} onClick={() => setTab('activity')}>
           Activity <span className="num">{run.feed.length}</span>
         </button>
-        {tab === 'evidence' && run.evidence.length > 0 && (
-          <span className={`sourced num ${sourced < run.evidence.length ? 'some' : ''}`}>
-            {sourced}/{run.evidence.length} sourced
-          </span>
-        )}
       </div>
+      {tab === 'evidence' && run.evidence.length > 0 && (
+        <div className="ledger">
+          <span className="cells" role="img" aria-label={`${sourced} of ${run.evidence.length} findings have a source the crew fetched`}>
+            {run.evidence.map((e) => (
+              <i key={e.id} className={e.verified ? '' : 'un'} style={{ ['--c' as string]: AGENTS[e.by].color }} title={`${AGENTS[e.by].name}: ${e.claim}`} />
+            ))}
+          </span>
+          <span className={`sourced ${sourced < run.evidence.length ? 'some' : ''}`}>
+            <b className="num">
+              {sourced}/{run.evidence.length}
+            </b>{' '}
+            sourced
+          </span>
+        </div>
+      )}
 
       {tab === 'evidence' ? (
         <ul className="scroll facts">
@@ -80,8 +91,8 @@ export default function KnowSheet() {
                   <span className="num">{hhmm(it.c.clock)}</span>
                   <AgentName id={it.c.by} />
                 </div>
-                <p>{it.c.explanation}</p>
-                <p className="resolve">{it.c.recommendation}</p>
+                <Fold text={it.c.explanation} lines={3} />
+                <Fold className="resolve" text={it.c.recommendation} lines={2} />
                 <div className="cites">
                   {it.c.between.map((r) => (
                     <Cite key={r} id={r} />
@@ -97,7 +108,7 @@ export default function KnowSheet() {
                     {it.c.hypothesis} {it.c.verdict}
                   </span>
                 </div>
-                <p>{it.c.summary}</p>
+                <Fold text={it.c.summary} lines={3} />
               </li>
             ),
           )}
@@ -109,7 +120,7 @@ export default function KnowSheet() {
             <li key={`${f.seq}-${f.kind}`} className={f.kind}>
               <span className="num">{hhmm(f.clock)}</span>
               <span className="who">{f.agent ? <AgentName id={f.agent} /> : <span className="agent-name you">You</span>}</span>
-              <span className="what">{f.text}</span>
+              <Fold className="what" text={f.text} lines={2} />
             </li>
           ))}
         </ul>

@@ -5,9 +5,9 @@
   --sheet-3: #161d31;
   --line: #1d2640;
   --line-2: #2a3554;
-  --ink: #e9edf6;
-  --ink-2: #a3aec8;
-  --ink-3: #7c89a8;
+  --ink: #edf1fa;
+  --ink-2: #aab5d0;
+  --ink-3: #8090b0;
 
   --cmd: #ffd166;
   --inv: #4cc9f0;
@@ -20,6 +20,16 @@
   --good: #d5deef;
   /* The human's own words and decisions: neutral, so gold stays the Commander's. */
   --you: #e9edf6;
+
+  /* The cool light of the floor, used for the interface's own accents. */
+  --cool: #8fb0ff;
+  --cool-ink: #c5d4ff;
+  /* Headlines are lit, and the light moves across them. Each gradient ends as it starts, so it
+     can travel without a seam. */
+  --lit: linear-gradient(90deg, #ffffff 0%, #dfe8ff 16%, #a3baff 36%, #9a8cff 50%, #a3baff 64%, #dfe8ff 84%, #ffffff 100%);
+  --lit-warm: linear-gradient(90deg, #ffffff 0%, #ffe2c2 20%, #ffac5c 50%, #ffe2c2 80%, #ffffff 100%);
+  --fill: linear-gradient(90deg, #5674ff, #8fb0ff 55%, #f2f6ff);
+  --surface: linear-gradient(172deg, #0f1527 0%, #0a0e19 46%, #070a12 100%);
 
   --sans: 'Schibsted Grotesk Variable', 'Segoe UI', system-ui, sans-serif;
   --mono: 'Martian Mono Variable', ui-monospace, 'Cascadia Mono', Consolas, monospace;
@@ -94,6 +104,92 @@ textarea {
   color: var(--ink-3);
   font-size: 13px;
 }
+.lit,
+.brand span {
+  width: fit-content;
+  background-image: var(--lit);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lit-flow 9s linear infinite;
+}
+/* One whole tile of the gradient per turn, so the loop has no jump. */
+@keyframes lit-flow {
+  to {
+    background-position: 200% 0;
+  }
+}
+/* Readings and names of things inside a sentence. */
+.fig {
+  font: 560 0.86em/1 var(--mono);
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+.tok {
+  font: 500 0.84em/1 var(--mono);
+  letter-spacing: -0.03em;
+  color: var(--cool-ink);
+}
+/* A paragraph cut to a few lines. When there is more, the last line fades out under "More". */
+.fold {
+  position: relative;
+  text-wrap: pretty;
+}
+.fold-text {
+  display: -webkit-box;
+  -webkit-line-clamp: var(--lines, 3);
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fold.open .fold-text {
+  display: inline;
+}
+.fold.long {
+  cursor: pointer;
+}
+.fold.long:not(.open) .fold-text {
+  mask-image: linear-gradient(#000, #000), linear-gradient(90deg, #000 calc(100% - 150px), transparent calc(100% - 66px));
+  mask-size: 100% calc(100% - 1lh), 100% 1lh;
+  mask-position: top, bottom;
+  mask-repeat: no-repeat;
+}
+.fold-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 640;
+  color: var(--cool);
+  cursor: pointer;
+  transition: color 0.16s var(--ease);
+}
+.fold.long:not(.open) .fold-more {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 1lh;
+}
+.fold.open .fold-more {
+  margin-left: 7px;
+}
+.fold-more .icon {
+  width: 13px;
+  height: 13px;
+  transition: translate 0.16s var(--ease), rotate 0.2s var(--ease);
+}
+.fold.open .fold-more .icon {
+  rotate: 180deg;
+}
+.fold.long:hover .fold-more {
+  color: #fff;
+}
+.fold.long:not(.open):hover .fold-more .icon {
+  translate: 0 2px;
+}
 .icon {
   flex: none;
 }
@@ -112,7 +208,7 @@ textarea {
   font-size: 13.5px;
   line-height: 1.2;
   cursor: pointer;
-  transition: background 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), opacity 0.2s var(--ease);
+  transition: background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), opacity 0.2s var(--ease), box-shadow 0.25s var(--ease), translate 0.2s var(--ease);
 }
 .btn:hover:not(:disabled) {
   background: var(--sheet-3);
@@ -122,14 +218,25 @@ textarea {
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* White, shaded towards its lower edge. The shading and the glow are shadows, not a background
+   picture: shadows can ease from one state to the next, and a picture cannot (it would drop out
+   for a moment and show the dark behind). */
 .btn.primary {
-  background: var(--ske);
-  border-color: var(--ske);
+  background: #fff;
+  border-color: #eef2fb;
   color: #05070d;
+  box-shadow: inset 0 -15px 13px -9px #b4c5f3, 0 0 0 0 #8fb0ff00, 0 0 0 0 #8fb0ff00;
 }
+/* Under the pointer it lifts, loses its shading and takes a ring of cool light. */
 .btn.primary:hover:not(:disabled) {
   background: #fff;
   border-color: #fff;
+  box-shadow: inset 0 -15px 13px -9px #b4c5f300, 0 0 0 3px #8fb0ff52, 0 10px 26px -8px #8fb0ffcc;
+  translate: 0 -1px;
+}
+.btn.primary:active:not(:disabled) {
+  box-shadow: inset 0 -15px 13px -9px #b4c5f3, 0 0 0 2px #8fb0ff40, 0 0 0 0 #8fb0ff00;
+  translate: 0 0;
 }
 .btn.danger {
   color: #ff8f83;
@@ -184,9 +291,10 @@ textarea {
   z-index: 100;
   display: flex;
   flex-direction: column;
-  background: color-mix(in oklab, var(--sheet) 96%, transparent);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 #ffffff0d, 0 26px 60px -30px #000;
   animation: rise 0.55s var(--ease) both;
 }
 .sheet.left {
@@ -215,11 +323,11 @@ textarea {
   }
 }
 .sheet h2,
-.drawer h2,
-.turn h2 {
+.drawer h2 {
   font-size: 13px;
   font-weight: 650;
   letter-spacing: 0.005em;
+  color: #d3dcf2;
 }
 .block,
 .health {
@@ -229,15 +337,12 @@ textarea {
 .block header,
 .health header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 9px;
-}
-.block header .num,
-.health header .num {
+  margin-bottom: 10px;
+  font-size: 12px;
   color: var(--ink-3);
-  white-space: pre;
 }
 .block.grow {
   flex: 1;
@@ -259,58 +364,99 @@ textarea {
 
 /* ---- theory ----------------------------------------------------------------------------------- */
 
+.theory-block {
+  background: radial-gradient(120% 90% at 0% 0%, #ffd16612, transparent 62%);
+  border-radius: 14px 14px 0 0;
+}
 .theory .statement {
   font-size: 15px;
-  line-height: 1.4;
-  font-weight: 500;
-  text-wrap: pretty;
+  line-height: 1.42;
+  font-weight: 520;
+  color: var(--ink);
 }
 .confidence {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 9px;
-  margin-top: 10px;
+  gap: 10px;
+  margin-top: 12px;
+}
+.conf-word {
+  font-size: 12px;
+  color: var(--ink-3);
 }
 .meter {
-  flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--line);
+  height: 6px;
+  border-radius: 3px;
+  background: #141b30;
   overflow: hidden;
 }
 .meter i {
   display: block;
   height: 100%;
-  background: var(--cmd);
+  border-radius: 3px;
+  background: var(--fill);
   transform-origin: left;
   transition: transform 0.8s var(--ease);
 }
+.pct {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: #fff;
+}
+.pct small {
+  margin-left: 1px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
 .verdict {
-  padding: 3px 7px;
+  padding: 3px 8px;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: 999px;
   font: 550 11.5px/1.1 var(--sans);
   color: var(--ink-2);
   white-space: nowrap;
 }
 .verdict.holds {
-  color: var(--good);
-  border-color: var(--line-2);
+  color: var(--cool-ink);
+  border-color: #8fb0ff55;
+  background: #8fb0ff14;
 }
 .verdict.weak {
   color: var(--warn);
   border-color: #6a4420;
+  background: #ff9a3d12;
 }
 .verdict.refuted {
-  color: var(--bad);
+  color: #ff8679;
   border-color: #6a2a26;
+  background: #ff4d3d14;
 }
-.theory .other {
-  margin-top: 8px;
+.rivals {
+  display: grid;
+  gap: 4px;
+  margin-top: 11px;
+}
+.rivals li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 8px;
   font-size: 12.5px;
   color: var(--ink-2);
 }
-.theory .other.rejected {
+.rivals .num {
+  color: var(--ink-3);
+}
+.rival-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rivals .rejected .rival-text {
   color: var(--ink-3);
   text-decoration: line-through;
   text-decoration-color: #4d5a7a;
@@ -318,34 +464,68 @@ textarea {
 
 /* ---- plan ------------------------------------------------------------------------------------- */
 
-.assessment {
-  margin-bottom: 10px;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: left;
-  font: inherit;
+.plan-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plan-count b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.plan-count b:first-child {
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #8fb0ff1f;
+  color: var(--cool-ink);
+}
+/* One mark per task, in its owner's colour: the plan at a glance. */
+.strip {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 12px;
+}
+.strip i {
+  --c: #fff;
+  flex: 1;
+  max-width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--c) 20%, #141b30);
+  transition: background 0.5s var(--ease);
+}
+.strip i.done {
+  background: var(--c);
+}
+.strip i.running,
+.strip i.waiting {
+  background: linear-gradient(90deg, var(--c), color-mix(in oklab, var(--c) 25%, #141b30));
+  animation: blink 1.15s var(--ease) infinite alternate;
+}
+.strip i.failed,
+.strip i.blocked {
+  background: repeating-linear-gradient(135deg, var(--bad) 0 3px, #2a1416 3px 6px);
+}
+.reading {
+  margin-bottom: 12px;
+}
+.reading h3 {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--cmd);
+}
+.reading p {
+  margin-top: 2px;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--ink-2);
-  cursor: pointer;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.assessment.open {
-  display: block;
-}
-.assessment:hover {
-  color: var(--ink);
 }
 .orders {
   margin: 0 0 12px;
   padding: 9px 11px 10px;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
-  background: #e9edf60a;
+  border-radius: 9px;
+  background: linear-gradient(170deg, #e9edf612, #e9edf605);
   animation: arrive 0.5s var(--ease) both;
 }
 .orders h3 {
@@ -354,12 +534,16 @@ textarea {
   color: var(--you);
 }
 .orders li {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 6px;
   margin-top: 4px;
   font-size: 12.5px;
   line-height: 1.4;
   color: var(--ink);
 }
 .orders li .num {
+  padding-top: 1px;
   color: var(--ink-3);
 }
 .rev {
@@ -372,6 +556,8 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--ink-3);
   white-space: pre;
 }
@@ -379,8 +565,14 @@ textarea {
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--line);
+  background: linear-gradient(90deg, var(--line-2), transparent);
   order: 1;
+}
+.rev-head i.num {
+  margin-left: 8px;
+  font-style: normal;
+  font-weight: 450;
+  color: var(--ink-3);
 }
 .rev-head .by-human {
   order: 2;
@@ -398,26 +590,60 @@ textarea {
 .rev-why {
   margin: 5px 0 2px;
   font-size: 12.5px;
-  line-height: 1.4;
+  line-height: 1.42;
   color: var(--ink-2);
 }
+.rev ul {
+  margin-top: 6px;
+}
+/* Tasks hang on a line that runs through their numbers, so the order of work reads top to bottom. */
 .task {
-  padding: 8px 0 9px;
-  border-bottom: 1px solid #141b2e;
-  transition: opacity 0.4s var(--ease);
+  --c: #fff;
+  position: relative;
+  padding: 6px 8px 7px 0;
+  border-radius: 8px;
+  transition: background 0.5s var(--ease);
 }
-.task:last-child {
-  border-bottom: 0;
+.task::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-2);
 }
-.task.cancelled .title,
-.task.cancelled .tid {
-  color: var(--ink-3);
+.task:first-child::before {
+  top: 14px;
 }
-.task.cancelled .title {
-  text-decoration: line-through;
-  text-decoration-color: #5a6788;
+.task:last-child::before {
+  bottom: auto;
+  height: 14px;
+}
+.task:only-child::before {
+  display: none;
+}
+/* The task being worked on sits in its owner's light: brightest at the top left, where the badge
+   is, and dying away to the right and towards the bottom so the card has no hard lower edge. */
+.task {
+  isolation: isolate;
+}
+.task.active {
+  margin-block: 4px;
+  padding-block: 9px 12px;
+}
+.task.active::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -6px 0 -8px;
+  border-radius: 11px;
+  background: radial-gradient(130% 120% at 6% 0%, color-mix(in oklab, var(--c) 22%, transparent), color-mix(in oklab, var(--c) 7%, transparent) 46%, transparent 78%);
+  mask-image: linear-gradient(#000 50%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--c) 30%, transparent);
 }
 .task-head {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -430,25 +656,49 @@ textarea {
 }
 .tid {
   flex: none;
-  min-width: 26px;
-  margin-top: 1px;
-  padding: 3px 4px;
-  border: 1px solid;
-  border-radius: 4px;
+  min-width: 29px;
+  padding: 4px 4px;
+  border: 1px solid color-mix(in oklab, var(--c) 75%, transparent);
+  border-radius: 5px;
+  background: #0a0e19;
   text-align: center;
   font: 600 11px/1 var(--mono);
-  transition: background 0.4s var(--ease), color 0.4s var(--ease);
+  color: var(--c);
+  transition: background 0.4s var(--ease), color 0.4s var(--ease), border-color 0.4s var(--ease);
+}
+.task.active .tid {
+  background: var(--c);
+  color: #05070d;
+}
+.task.done .tid,
+.task.cancelled .tid {
+  border-color: color-mix(in oklab, var(--c) 32%, var(--line-2));
+  color: color-mix(in oklab, var(--c) 62%, var(--ink-3));
 }
 .task .title {
   flex: 1;
+  min-width: 0;
+  padding-top: 1px;
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 520;
   line-height: 1.35;
+}
+.task.folded .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 450;
+  color: var(--ink-2);
+}
+.task.cancelled .title {
+  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-color: #5a6788;
 }
 .task .state {
   flex: none;
   display: inline-flex;
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--ink-3);
 }
 .task.done .state {
@@ -459,16 +709,20 @@ textarea {
   color: var(--bad);
 }
 .task.waiting .state {
-  color: var(--cmd);
+  color: var(--c);
 }
 .task-meta {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 3px 9px;
-  margin: 4px 0 0 34px;
+  margin: 5px 0 0 37px;
   font-size: 12px;
   color: var(--ink-3);
+}
+.task-meta .where {
+  color: var(--ink-2);
 }
 .status-word {
   margin-left: auto;
@@ -478,19 +732,11 @@ textarea {
 }
 .task-detail,
 .task-result {
-  margin: 5px 0 0 34px;
+  position: relative;
+  margin: 5px 0 0 37px;
   font-size: 12.5px;
   line-height: 1.42;
   color: var(--ink-2);
-}
-.task-result {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.task-result.open {
-  display: block;
 }
 .agent-name {
   display: inline-flex;
@@ -503,7 +749,7 @@ textarea {
 .agent-name i {
   width: 7px;
   height: 7px;
-  border-radius: 2px;
+  border-radius: 50%;
 }
 .agent-name.you {
   color: var(--ink);
@@ -513,6 +759,9 @@ textarea {
 
 .health {
   border-bottom: 0;
+}
+.health header .some-bad {
+  color: var(--warn);
 }
 .hrow {
   display: grid;
@@ -568,59 +817,75 @@ textarea {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 8px 10px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 10px 12px 8px;
 }
 .tabs button {
-  position: relative;
-  padding: 7px 8px 10px;
-  border: 0;
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: none;
   font-weight: 650;
   font-size: 13px;
   color: var(--ink-3);
   cursor: pointer;
-  transition: color 0.2s var(--ease);
+  transition: color 0.2s var(--ease), background 0.2s var(--ease), border-color 0.2s var(--ease);
 }
 .tabs button .num {
-  margin-left: 3px;
+  margin-left: 4px;
   font-weight: 500;
 }
-.tabs button::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: -1px;
-  height: 2px;
-  background: var(--ink);
-  transform: scaleX(0);
-  transition: transform 0.3s var(--ease);
-}
 .tabs button[aria-selected='true'] {
+  border-color: #8fb0ff38;
+  background: linear-gradient(170deg, #8fb0ff24, #8fb0ff0d);
   color: var(--ink);
-}
-.tabs button[aria-selected='true']::after {
-  transform: scaleX(1);
 }
 .tabs button:hover {
   color: var(--ink);
 }
-.sourced {
-  margin-left: auto;
-  padding-right: 6px;
-  color: var(--good);
+/* One square per finding, in the colour of the agent who reported it. */
+.ledger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 16px 11px;
+  border-bottom: 1px solid var(--line);
 }
-.sourced.some {
+.cells {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.cells i {
+  --c: #fff;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--c);
+}
+.cells i.un {
+  background: none;
+  border: 1px dashed var(--warn);
+}
+.sourced {
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.sourced b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.sourced.some b {
   color: var(--warn);
 }
 .facts,
 .feed {
-  padding: 4px 14px 14px;
+  padding: 4px 16px 14px;
 }
 .fact {
   padding: 11px 0 12px;
-  border-bottom: 1px solid #141b2e;
+  border-bottom: 1px solid #131a2d;
   animation: arrive 0.5s var(--ease) both;
 }
 .fact:last-child {
@@ -630,7 +895,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
   color: var(--ink-3);
 }
 .fact-head strong {
@@ -639,20 +904,43 @@ textarea {
 }
 .fact p {
   font-size: 13.5px;
-  line-height: 1.42;
-  text-wrap: pretty;
+  line-height: 1.45;
+  color: #d3daec;
 }
 .fact .resolve {
   margin-top: 5px;
   color: var(--ink-2);
   font-size: 13px;
 }
+/* A disagreement between sources and a verdict from the Skeptic stand apart from plain findings. */
+.fact.conflict,
+.fact.challenge {
+  margin: 10px 0;
+  padding: 10px 12px 11px;
+  border: 1px solid #8fb0ff30;
+  border-radius: 10px;
+  background: linear-gradient(170deg, #8fb0ff14, transparent 75%);
+}
+.fact.conflict,
+.fact.challenge.weak {
+  border-color: #ff9a3d45;
+  background: linear-gradient(170deg, #ff9a3d17, transparent 75%);
+}
+.fact.challenge.refuted {
+  border-color: #ff4d3d50;
+  background: linear-gradient(170deg, #ff4d3d1a, transparent 75%);
+}
 .stance {
   margin-left: auto;
-  font: 500 11.5px/1 var(--sans);
-  color: var(--ink-3);
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #8fb0ff17;
+  font: 550 11px/1 var(--sans);
+  color: var(--cool-ink);
+  white-space: nowrap;
 }
 .stance.contradicts {
+  background: #ff9a3d1f;
   color: var(--warn);
 }
 .fact-head .verdict {
@@ -690,6 +978,7 @@ button.cite:hover {
 .cite.kb {
   color: #cdbcff;
   border-color: #3a3168;
+  background: #b89bff0f;
 }
 .cite.missing {
   color: var(--warn);
@@ -752,8 +1041,37 @@ button.cite:hover {
   align-items: center;
   gap: 18px;
   padding: 0 14px 0 16px;
-  background: #05070df2;
+  background: linear-gradient(180deg, #0a0e19f7, #05070df5);
   border-bottom: 1px solid var(--line);
+}
+.home {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  margin-left: -4px;
+  padding: 0 12px 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: linear-gradient(180deg, #161d31, #0f1526);
+  box-shadow: inset 0 1px 0 #ffffff0f;
+  font-size: 12.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.home .icon {
+  color: var(--cool);
+  transition: translate 0.2s var(--ease);
+}
+.home:hover {
+  border-color: #4a5a88;
+  background: linear-gradient(180deg, #1d2640, #141b30);
+}
+.home:hover .icon {
+  translate: -2px 0;
 }
 .brand {
   display: flex;
@@ -763,7 +1081,12 @@ button.cite:hover {
   font-size: 14.5px;
   letter-spacing: -0.01em;
 }
+.readout.clock b {
+  font-size: 13.5px;
+  color: #fff;
+}
 .topbar h1 {
+  min-width: 0;
   padding-left: 18px;
   border-left: 1px solid var(--line-2);
   font-size: 13.5px;
@@ -800,7 +1123,7 @@ button.cite:hover {
 .budget i {
   display: block;
   height: 100%;
-  background: var(--ink-2);
+  background: var(--fill);
   transform-origin: left;
   transition: transform 0.6s var(--ease);
 }
@@ -819,9 +1142,38 @@ button.cite:hover {
   font-size: 12px;
   color: var(--ink-3);
 }
+/* What the saved run is doing: a status with a dot, so it does not read as one more button. */
 .speed span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-right: 5px;
   white-space: nowrap;
+}
+.speed span::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.speed span.going::before {
+  background: var(--cool);
+  animation: blink 1.6s var(--ease) infinite;
+}
+.speed span.held::before {
+  background: var(--ink);
+}
+.speed .toggle .icon {
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+.speed .toggle {
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--sheet-3);
 }
 .topbar .btn,
 .topbar .readout {
@@ -844,8 +1196,12 @@ button.cite:hover {
   border: 1px solid var(--line-2);
   margin-right: 4px;
 }
+.speed button.toggle:hover:not(:disabled) {
+  background: #222b47;
+  border-color: #3b4870;
+}
 .speed button[aria-pressed='true'] {
-  background: var(--ske);
+  background: linear-gradient(180deg, #ffffff, #d9e3fb);
   color: #05070d;
 }
 
@@ -870,33 +1226,47 @@ button.cite:hover {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
+/* An agent at work has its own light falling into its card from above. */
 .member {
   --c: #fff;
   min-width: 0;
-  padding: 9px 10px 9px;
+  padding: 9px 11px 10px;
   border: 1px solid var(--line);
-  border-radius: 9px;
-  background: color-mix(in oklab, var(--sheet) 94%, transparent);
+  border-radius: 11px;
+  background: var(--surface);
   transition: border-color 0.5s var(--ease), background 0.5s var(--ease);
 }
 .member.on {
-  border-color: color-mix(in oklab, var(--c) 50%, var(--line));
-  background: color-mix(in oklab, var(--c) 7%, var(--sheet));
+  border-color: color-mix(in oklab, var(--c) 52%, var(--line));
+  background: radial-gradient(130% 105% at 50% -12%, color-mix(in oklab, var(--c) 24%, transparent), transparent 66%), var(--surface);
 }
 .member-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  color: color-mix(in oklab, var(--c) 72%, var(--ink-3));
+}
+.member.on .member-head {
   color: var(--c);
 }
 .member b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12.5px;
   font-weight: 650;
 }
+.member b .icon {
+  width: 13px;
+  height: 13px;
+}
+.member .calls {
+  font-size: 11px;
+  color: var(--ink-3);
+}
 .member .doing {
   margin-top: 3px;
-  min-height: 2.7em;
   font-size: 12.5px;
   line-height: 1.35;
   color: var(--ink-3);
@@ -906,15 +1276,38 @@ button.cite:hover {
   overflow: hidden;
 }
 .member.on .doing {
+  min-height: 2.7em;
   color: var(--ink);
 }
 .member .where {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--ink-3);
-  white-space: pre;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.member .where em {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-style: normal;
+}
+.member .where i {
+  flex: none;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: var(--c);
+  font-style: normal;
+  font-weight: 600;
+  color: #05070d;
+}
+.member .where span {
+  flex: none;
+  color: var(--ink-3);
 }
 .matrix {
   display: inline-grid;
@@ -938,54 +1331,109 @@ button.cite:hover {
   }
 }
 
+/* The human's turn: a question, a decision, or the end of the run. */
 .turn {
+  --c: var(--cool);
   max-height: calc(100vh - var(--bar) - 150px);
   overflow-y: auto;
-  padding: 16px 18px 16px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: #0b101cfa;
+  padding: 17px 20px 18px;
+  border: 1px solid color-mix(in oklab, var(--c) 42%, var(--line-2));
+  border-radius: 14px;
+  background: radial-gradient(70% 90% at 0% 0%, color-mix(in oklab, var(--c) 13%, transparent), transparent 64%), linear-gradient(172deg, #101628 0%, #0a0e19 46%, #080b14 100%);
+  box-shadow: inset 0 1px 0 #ffffff12, 0 -22px 60px -34px #000;
 }
 .turn.gate {
-  border-color: color-mix(in oklab, var(--ope) 45%, var(--line-2));
+  --c: var(--ope);
 }
 .turn.ask {
-  border-color: color-mix(in oklab, var(--cmd) 45%, var(--line-2));
+  --c: var(--cmd);
 }
-.turn.debrief.ok {
-  border-color: color-mix(in oklab, var(--good) 45%, var(--line-2));
+.turn.debrief.not {
+  --c: var(--warn);
 }
 .turn-head {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   font-size: 12.5px;
   color: var(--ink-2);
 }
+.held {
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
 .turn h2 {
-  margin-top: 6px;
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.012em;
+  margin-top: 8px;
+  font-size: 22px;
+  font-weight: 620;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   text-wrap: balance;
+}
+.turn-head + h2 {
+  margin-top: 9px;
+}
+.turn.debrief h2 {
+  margin-top: 0;
+  font-size: 24px;
+}
+.turn.debrief.not h2 {
+  background-image: var(--lit-warm);
 }
 .turn.gate h2::first-letter,
 .turn.debrief h2::first-letter {
   text-transform: uppercase;
 }
-.turn h2 .params {
-  display: block;
-  margin-top: 5px;
-  font-size: 12px;
+/* What exactly would change: the service, then each value. */
+.change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 11px;
+}
+.change .target {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: #0d1322;
+  font-weight: 600;
+  font-size: 13px;
+}
+.change .target b {
   font-weight: 500;
   color: var(--ink-2);
 }
+.change .param {
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: #8fb0ff1a;
+  font-size: 12px;
+  color: #e6ecff;
+}
+.change .param i {
+  margin-right: 7px;
+  font-style: normal;
+  color: #93a4cc;
+}
+.change .kind {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
 .turn .why {
-  margin-top: 6px;
+  margin-top: 7px;
   font-size: 13.5px;
+  line-height: 1.45;
   color: var(--ink-2);
-  max-width: 70ch;
+  max-width: 74ch;
 }
 .turn .draft {
   margin-top: 10px;
@@ -995,25 +1443,52 @@ button.cite:hover {
   background: #070a12;
   font-size: 13.5px;
 }
+/* Columns divided by a hairline rather than boxed, so the panel stays one surface. */
 .case {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px 20px;
-  margin-top: 14px;
+  gap: 12px 0;
+  margin-top: 15px;
+}
+.case > div {
+  padding: 0 18px;
+  border-left: 1px solid var(--line-2);
+}
+.case > div:first-child {
+  padding-left: 0;
+  border-left: 0;
 }
 .case dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 650;
-  color: var(--ink-2);
+  color: var(--cool-ink);
+}
+.case .risk-card dt {
+  color: var(--warn);
+}
+.case .undo-card dt {
+  color: #9fe3d8;
+}
+.case .truth dt {
+  color: var(--ink);
 }
 .case dd {
-  margin-top: 2px;
+  margin-top: 4px;
+}
+.case dd p {
   font-size: 13px;
-  line-height: 1.42;
+  line-height: 1.45;
+  color: #d3daec;
 }
 .rests {
   font-size: 12px;
   color: var(--ink-3);
+}
+.turn .cites {
+  margin-top: 13px;
 }
 .options,
 .actions {
@@ -1021,7 +1496,7 @@ button.cite:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 15px;
 }
 .say {
   display: flex;
@@ -1032,8 +1507,8 @@ button.cite:hover {
   margin-top: 0;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--sheet) 94%, transparent);
+  border-radius: 11px;
+  background: var(--surface);
 }
 .say.bar input {
   border-color: transparent;
@@ -1077,18 +1552,22 @@ button.cite:hover {
   animation: arrive 0.45s var(--ease) both;
 }
 .stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px 18px;
-  margin-top: 14px;
-  padding-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 30px;
+  margin-top: 15px;
+  padding-top: 13px;
   border-top: 1px solid var(--line);
-  font-size: 12.5px;
-  color: var(--ink-2);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.stats li {
+  display: grid;
+  gap: 4px;
 }
 .stats b {
-  font: 500 13px/1 var(--mono);
-  letter-spacing: -0.02em;
+  font: 560 18px/1 var(--mono);
+  letter-spacing: -0.04em;
   color: var(--ink);
 }
 
@@ -1240,15 +1719,16 @@ button.cite:hover {
   bottom: var(--gap);
   left: var(--gap);
   width: min(470px, calc(100vw - 2 * var(--gap)));
-  padding: 24px 22px 20px;
-  gap: 18px;
+  padding: 26px 22px 20px;
+  gap: 20px;
   overflow-y: auto;
+  background: radial-gradient(90% 34% at 0% 0%, #8fb0ff1c, transparent 70%), var(--surface);
 }
 .start h1 {
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1;
+  font-size: 46px;
+  font-weight: 720;
+  letter-spacing: -0.038em;
+  line-height: 1.05;
 }
 .start .intro p {
   margin-top: 10px;
@@ -1257,8 +1737,118 @@ button.cite:hover {
   color: #c6cee0;
   text-wrap: pretty;
 }
+/* The three rules of the shift, side by side. */
+.rules {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: linear-gradient(180deg, #8fb0ff12, #8fb0ff03);
+}
+.rules li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 3px 7px;
+  padding: 10px 11px 11px;
+}
+.rules li + li {
+  border-left: 1px solid var(--line);
+}
+.rules .icon {
+  width: 15px;
+  height: 15px;
+  color: var(--cool);
+}
+.rules b {
+  font-size: 13px;
+  font-weight: 650;
+  color: #fff;
+}
+.rules span {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
 .start h2 {
-  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.step {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  font: 680 11px/1 var(--mono);
+  font-style: normal;
+  color: #05070d;
+  background: linear-gradient(140deg, #fff, #a3baff);
+}
+.lede {
+  margin: 0 0 10px 27px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+/* The page: the alert that woke you. It looks like a message because it is one. */
+.pager {
+  border: 1px solid #ff9a3d42;
+  border-radius: 11px;
+  background: linear-gradient(168deg, #ff9a3d1a, #0a0d16 58%);
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.pager:hover {
+  border-color: #ff9a3d70;
+}
+.pager:focus-within {
+  border-color: #ff9a3db0;
+  box-shadow: 0 0 0 3px #ff9a3d2e;
+}
+.pager-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.pager-head .icon {
+  color: var(--warn);
+}
+.pager-head b {
+  font-weight: 650;
+  color: #ffc998;
+}
+.pager-head button {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 620;
+  color: var(--cool);
+  cursor: pointer;
+}
+.pager-head button:hover {
+  color: #fff;
+}
+.pager textarea {
+  display: block;
+  padding: 6px 12px 11px;
+  border: 0;
+  border-radius: 0 0 11px 11px;
+  background: none;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: #fff;
+}
+.pager textarea:focus-visible {
+  outline: none;
 }
 .scenarios {
   display: grid;
@@ -1267,11 +1857,11 @@ button.cite:hover {
 .scenarios button,
 .saved button {
   display: grid;
-  gap: 2px;
+  gap: 7px;
   width: 100%;
-  padding: 7px 12px 8px;
+  padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 9px;
   background: none;
   text-align: left;
   cursor: pointer;
@@ -1283,24 +1873,31 @@ button.cite:hover {
   background: var(--sheet-2);
 }
 .scenarios button[aria-checked='true'] {
-  border-color: var(--ske);
-  background: var(--sheet-2);
+  border-color: #8fb0ff80;
+  background: linear-gradient(100deg, #8fb0ff24, #8f84ff12 62%, transparent);
 }
 .scenarios b,
 .saved b {
   font-size: 14px;
   font-weight: 600;
 }
-.scenarios span {
-  font-size: 13px;
-  line-height: 1.4;
+.scenarios button:not([aria-checked='true']) b {
+  font-weight: 500;
   color: var(--ink-2);
 }
-.scenarios em {
-  margin-top: 2px;
+.tests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  animation: arrive 0.35s var(--ease) both;
+}
+.tests i {
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: #ffffff12;
   font-style: normal;
-  font-size: 12px;
-  color: var(--ink-3);
+  font-size: 11.5px;
+  color: #cbd5ec;
 }
 .hint {
   margin-top: 6px;
@@ -1315,52 +1912,126 @@ button.cite:hover {
 }
 .saved {
   display: grid;
-  gap: 5px;
+  gap: 4px;
 }
 .saved button {
   grid-template-columns: 1fr auto;
   align-items: baseline;
+  gap: 2px 10px;
+  padding: 7px 12px 8px;
 }
 .saved button span:last-child {
   grid-column: 1 / -1;
   color: var(--ink-3);
 }
+.saved button span i {
+  margin-left: 6px;
+  font-style: normal;
+  opacity: 0.8;
+}
 .outcome {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #ffffff0f;
   color: var(--ink-2);
 }
 .outcome.resolved {
-  color: var(--good);
+  background: #8fb0ff1c;
+  color: var(--cool-ink);
 }
 .outcome.error,
 .outcome.handed_over {
+  background: #ff9a3d1a;
   color: var(--warn);
 }
 .sheet.legend {
   right: var(--gap);
   top: var(--gap);
-  width: 330px;
-  padding: 16px 18px;
+  width: 276px;
+  padding: 15px 16px 14px;
+  background: radial-gradient(120% 46% at 100% 0%, #8fb0ff1a, transparent 72%), var(--surface);
   animation-delay: 0.1s;
 }
-.legend h2 {
-  margin-bottom: 10px;
-}
-.legend li {
-  display: grid;
-  grid-template-columns: 9px 96px 1fr;
+.legend header {
+  display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 3px 0;
-  font-size: 13px;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 9px;
 }
-.legend li i {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  transform: translateY(-1px);
+.legend .count {
+  font-size: 11.5px;
+  color: var(--ink-3);
 }
-.legend li span {
+.legend ul {
+  display: grid;
+  gap: 1px;
+}
+/* Each agent: its mark under its own light, its name in its colour, and what it does. */
+.legend li {
+  --c: #fff;
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  column-gap: 11px;
+  align-items: center;
+  margin: 0 -7px;
+  padding: 6px 7px;
+  border-radius: 10px;
+  animation: rise 0.5s var(--ease) both;
+  transition: background 0.25s var(--ease);
+}
+.legend li:hover {
+  background: color-mix(in oklab, var(--c) 9%, transparent);
+}
+.legend .mark {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid color-mix(in oklab, var(--c) 40%, var(--line));
+  border-radius: 10px;
+  background: radial-gradient(120% 95% at 50% -14%, color-mix(in oklab, var(--c) 40%, transparent), color-mix(in oklab, var(--c) 6%, transparent) 72%);
+  box-shadow: 0 0 20px -7px var(--c), inset 0 1px 0 #ffffff14;
+  color: var(--c);
+  transition: box-shadow 0.25s var(--ease);
+}
+.legend li:hover .mark {
+  box-shadow: 0 0 22px -3px var(--c), inset 0 1px 0 #ffffff14;
+}
+.legend .mark .icon {
+  width: 18px;
+  height: 18px;
+}
+.legend li b {
+  align-self: end;
+  font: 650 13.5px/1.25 var(--sans);
+  color: var(--c);
+}
+.legend .role {
+  align-self: start;
+  font-size: 12.5px;
+  line-height: 1.3;
   color: var(--ink-2);
+}
+.legend .reads {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+/* A small cone of light. */
+.legend .reads i {
+  flex: none;
+  width: 15px;
+  height: 20px;
+  background: linear-gradient(#8fb0ff10, #a8c0ff);
+  clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%);
 }
 
 .toast {
@@ -1380,6 +2051,469 @@ button.cite:hover {
   font-size: 13.5px;
   color: #ffd0a6;
   animation: rise 0.4s var(--ease) both;
+}
+
+/* ---- the write-up ------------------------------------------------------------------------------ */
+
+/* Read in the middle of the screen. Everything behind it steps back. */
+.reader-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  padding: 26px;
+  background: radial-gradient(75% 65% at 50% 42%, #050814c7, #020308f2);
+  backdrop-filter: blur(9px) saturate(0.7);
+}
+/* The write-up, and beside it the source behind whichever citation was opened: one pair, centred
+   together and of one height. */
+.reader-pair {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  max-height: min(900px, 100%);
+  min-height: 0;
+}
+.reader {
+  --c: var(--cool);
+  position: relative;
+  display: flex;
+  flex: 0 1 1080px;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--c) 36%, var(--line-2));
+  border-radius: 18px;
+  background:
+    radial-gradient(58% 44% at 10% 0%, color-mix(in oklab, var(--c) 17%, transparent), transparent 72%),
+    radial-gradient(42% 30% at 100% 0%, #9a8cff17, transparent 72%),
+    linear-gradient(172deg, #111830 0%, #0a0e19 42%, #070a12 100%);
+  box-shadow: 0 60px 130px -34px #000, inset 0 1px 0 #ffffff1c;
+  outline: none;
+}
+/* The source takes its height from the write-up, however long its own contents are. */
+.drawer.beside {
+  position: relative;
+  inset: auto;
+  z-index: 1;
+  flex: 0 0 min(440px, 34vw);
+  width: auto;
+  border-color: #3a4670;
+  border-radius: 18px;
+  background: linear-gradient(172deg, #101729 0%, #0a0e19 46%, #070a12 100%);
+  box-shadow: 0 60px 130px -34px #000, inset 0 1px 0 #ffffff1c;
+}
+.beside-inner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.beside-inner .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+@media (max-width: 1240px) {
+  /* Too narrow for the two side by side: the source lies over the right of the write-up. */
+  .drawer.beside {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(440px, 100%);
+    box-shadow: -30px 0 70px #000000c4, inset 0 1px 0 #ffffff1c;
+  }
+}
+.reader.not {
+  --c: var(--warn);
+}
+.reader-head {
+  padding: 20px 64px 0 28px;
+}
+.reader-kick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.reader-kick .result {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--c) 19%, transparent);
+  font-weight: 640;
+  color: color-mix(in oklab, var(--c) 62%, #fff);
+}
+.reader-kick .about {
+  color: var(--ink-3);
+}
+.reader-kick .about::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 12px 3px 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+.reader-kick .id {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.reader h2 {
+  margin-top: 13px;
+  max-width: 30ch;
+  font: 640 31px/1.12 var(--sans);
+  letter-spacing: -0.026em;
+  text-wrap: balance;
+}
+.reader.not h2 {
+  background-image: var(--lit-warm);
+}
+.reader-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+/* The run in figures: one row, the time it took first and largest. */
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 34px;
+  margin: 18px 28px 0;
+  padding: 15px 0 16px;
+  border-block: 1px solid #ffffff14;
+}
+.figures li {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.figures b {
+  font: 560 21px/1 var(--mono);
+  letter-spacing: -0.045em;
+  color: var(--ink);
+}
+.figures b i {
+  font-style: normal;
+  color: var(--ink-3);
+}
+.figures .main {
+  margin-right: 8px;
+}
+.figures .main b {
+  font-size: 38px;
+  font-weight: 600;
+}
+.figures .main span {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.reader-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 0 40px;
+  min-height: 0;
+  padding: 22px 28px 26px;
+  overflow-y: auto;
+}
+.reader .part {
+  --k: var(--cool-ink);
+  animation: rise 0.5s var(--ease) both;
+}
+.reader .col .part:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.reader .col .part:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.reader .col .part:nth-child(n + 4) {
+  animation-delay: 0.18s;
+}
+.reader .part + .part {
+  margin-top: 24px;
+}
+.reader .part.cause {
+  --k: #ffb27a;
+}
+.reader .part.fix {
+  --k: var(--ope);
+}
+.reader .part h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  font: 650 12.5px/1.2 var(--sans);
+  letter-spacing: 0.01em;
+  color: var(--k);
+}
+.reader .part p,
+.reader .part li {
+  font-size: 14px;
+  line-height: 1.58;
+  color: #cdd5e7;
+  text-wrap: pretty;
+}
+.reader .part p + p,
+.reader .part p + ul,
+.reader .part ul + p {
+  margin-top: 9px;
+}
+.reader .part strong {
+  font-weight: 640;
+  color: var(--ink);
+}
+.reader .part code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #1a2340;
+  font: 480 12px/1.4 var(--mono);
+  letter-spacing: -0.02em;
+  color: #dbe4ff;
+}
+/* The summary is the part most people read: it is set larger. */
+.reader .part.gist p {
+  font-size: 17px;
+  line-height: 1.5;
+  color: #e9edf8;
+}
+.reader .part.gist code {
+  font-size: 13.5px;
+}
+.reader .part ul {
+  display: grid;
+  gap: 9px;
+}
+.reader .part > ul > li {
+  position: relative;
+  padding-left: 18px;
+}
+.reader .part > ul > li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.62em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--k);
+  opacity: 0.7;
+}
+/* What was learned: numbered, each on its own line of light. */
+.reader .part.learned ul {
+  counter-reset: learned;
+  gap: 11px;
+}
+.reader .part.learned > ul > li {
+  padding-left: 32px;
+  counter-increment: learned;
+}
+.reader .part.learned > ul > li::before {
+  content: counter(learned);
+  left: 0;
+  top: 1px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  background: #8fb0ff1f;
+  font: 600 11px/1 var(--mono);
+  color: var(--cool-ink);
+  opacity: 1;
+}
+/* Sources, in the sentence they back. */
+.refs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-left: 1px;
+  vertical-align: 1px;
+}
+.reader .cite {
+  padding: 2px 5px;
+  font-size: 10.5px;
+}
+/* The timeline: times down a rail. */
+.reader .part.rail ol {
+  position: relative;
+  display: grid;
+  gap: 15px;
+  padding-left: 20px;
+}
+.reader .part.rail ol::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 7px;
+  bottom: 7px;
+  width: 1px;
+  background: linear-gradient(#8fb0ff8c, #8fb0ff1f);
+}
+.reader .part.rail li {
+  position: relative;
+}
+.reader .part.rail li::before {
+  content: '';
+  position: absolute;
+  left: -20px;
+  top: 3px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #0a0e19;
+  border-radius: 50%;
+  background: var(--cool);
+  box-shadow: 0 0 10px #8fb0ff99;
+}
+.reader .part.rail li:last-child::before {
+  background: #fff;
+}
+.reader .part.rail time {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--cool-ink);
+}
+.reader .part.rail p {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+/* How the run measures up against what was really broken. */
+.reader .part.checks {
+  padding: 14px 15px 15px;
+  border-radius: 12px;
+  background: #ffffff08;
+}
+.reader .part.checks ul {
+  gap: 7px;
+}
+.reader .part.checks > ul > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.reader .part.checks > ul > li::before {
+  content: none;
+}
+.reader .part.checks li .icon {
+  flex: none;
+  color: var(--good);
+}
+.reader .part.checks li.no {
+  color: var(--warn);
+}
+.reader .part.checks li.no .icon {
+  color: var(--warn);
+}
+.reader .truth {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid #ffffff14;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+.reader .truth span {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+  font-weight: 620;
+  color: var(--ink-2);
+}
+.reader-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px 13px 28px;
+  border-top: 1px solid #ffffff14;
+  background: #05070dcc;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+@media (max-width: 860px) {
+  .reader-body {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .reader h2 {
+    font-size: 25px;
+  }
+}
+
+/* ---- waiting for the floor --------------------------------------------------------------------- */
+
+/* While the floor is being set up: five lights, one per agent, coming on in turn. It only shows when the wait
+   is long enough to notice. */
+.scene-wait {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  transform: translate(-50%, -50%);
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  opacity: 0;
+  animation: wait-in 0.5s 0.45s var(--ease) forwards;
+  transition: opacity 0.4s var(--ease);
+  pointer-events: none;
+}
+.scene.ready .scene-wait {
+  animation: none;
+  opacity: 0;
+}
+.scene-wait span {
+  display: flex;
+  gap: 9px;
+}
+.scene-wait i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 14px 1px var(--c);
+  animation: wait-turn 1.5s var(--ease) infinite both;
+}
+@keyframes wait-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes wait-turn {
+  0%,
+  100% {
+    opacity: 0.22;
+    scale: 0.8;
+  }
+  35% {
+    opacity: 1;
+    scale: 1.15;
+  }
+}
+@media (min-width: 900px) {
+  /* On the first screen the middle of the free space is to the right of the sheet. */
+  .scene.idle .scene-wait {
+    left: calc(50% + 235px);
+  }
 }
 
 @media (max-width: 1180px) {
@@ -1416,11 +2550,9 @@ button.cite:hover {
   right: calc(var(--right) + var(--gap) * 2);
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 3px 12px;
   width: fit-content;
-  max-width: calc(100vw - var(--left) - var(--right) - var(--gap) * 4);
-  margin: 0 auto;
+  max-width: calc(100vw - var(--left) - var(--right) - var(--gap) * 4 - 48px);
   padding: 4px 10px 5px;
   list-style: none;
   font-size: 11.5px;
@@ -1469,7 +2601,96 @@ button.cite:hover {
   font: 600 11px/1 var(--mono);
   color: var(--ink-2);
 }
-.rev-head i.num {
-  margin-left: 8px;
-  font-style: normal;
+
+/* ---- map view buttons -------------------------------------------------------------------------- */
+
+.viewctl {
+  position: fixed;
+  z-index: 104;
+  right: var(--gap);
+  bottom: var(--gap);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+.viewctl.in-run {
+  top: calc(var(--bar) + var(--gap));
+  bottom: auto;
+  right: calc(var(--right) + var(--gap) * 2);
+  flex-direction: column;
+}
+.viewctl-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #070a13e6;
+  pointer-events: auto;
+}
+.viewctl-btns button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 0.16s var(--ease), color 0.16s var(--ease), scale 0.16s var(--ease);
+}
+.viewctl-btns button:hover {
+  background: var(--sheet-3);
+  color: var(--ink);
+}
+.viewctl-btns button:active {
+  scale: 0.92;
+}
+/* The reminder shows until the camera has been moved once; after that only while the pointer is
+   over the buttons. */
+.viewctl-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-3);
+  text-shadow: 0 0 6px var(--ground), 0 0 2px var(--ground);
+  transition: opacity 0.5s var(--ease), translate 0.5s var(--ease);
+}
+.viewctl-hint b {
+  font-weight: 620;
+  color: var(--ink-2);
+}
+/* On the first screen the reminder is one line along the bottom edge, clear of the floor. */
+.viewctl:not(.in-run) {
+  flex-direction: row-reverse;
+  align-items: flex-end;
+}
+.viewctl:not(.in-run) .viewctl-hint {
+  flex-direction: row;
+  gap: 14px;
+  padding-bottom: 6px;
+}
+.viewctl.used .viewctl-hint,
+.viewctl.in-run .viewctl-hint {
+  opacity: 0;
+  translate: 0 -4px;
+}
+.viewctl:is(:hover, :focus-within) .viewctl-hint {
+  opacity: 1;
+  translate: 0 0;
+}
+@media (max-width: 1039px) {
+  .viewctl-hint {
+    display: none;
+  }
+}
+.key .how {
+  color: var(--ink-3);
 }

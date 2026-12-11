@@ -5,7 +5,7 @@ import { AGENTS, HEALTH_COLOR } from '../lib/agents'
 import { describeAction, hhmm, nameOf } from '../lib/format'
 import { useStore } from '../store'
 import type { Health, RunState, Task } from '../types'
-import { AgentName, Icon, Matrix } from './bits'
+import { AgentName, Fold, Icon, Matrix } from './bits'
 
 const STATUS: Record<Task['status'], string> = {
   pending: 'queued',
@@ -21,26 +21,31 @@ function Theory({ run }: { run: RunState }) {
   const ranked = [...run.hypotheses].sort((a, b) => Number(a.status === 'rejected') - Number(b.status === 'rejected') || b.confidence - a.confidence)
   const lead = ranked[0]
   if (!lead) return <p className="quiet">No theory yet. The Commander forms one once the first facts are in.</p>
-  const verdict = [...run.challenges].reverse().find((c) => c.hypothesis === lead.id)
   const pct = Math.round(lead.confidence * 100)
   return (
     <div className="theory">
-      <p className="statement">{lead.statement}</p>
+      <Fold className="statement" text={lead.statement} lines={4} />
       <div className="confidence">
+        <span className="conf-word">Confidence</span>
         <div className="meter" role="img" aria-label={`Confidence ${pct} percent`}>
           <i style={{ transform: `scaleX(${pct / 100})` }} />
         </div>
-        <span className="num">{pct}%</span>
-        <span className={`verdict ${verdict?.verdict ?? 'none'}`}>
-          {verdict ? `Skeptic: ${verdict.verdict}` : 'Not yet challenged'}
-        </span>
+        <b className="pct num">
+          {pct}
+          <small>%</small>
+        </b>
       </div>
-      {ranked.slice(1).map((h) => (
-        <p key={h.id} className={`other ${h.status}`}>
-          <span className="num">{h.id}</span> {h.statement}
-          <span className="num"> {h.status === 'rejected' ? 'ruled out' : `${Math.round(h.confidence * 100)}%`}</span>
-        </p>
-      ))}
+      {ranked.length > 1 && (
+        <ul className="rivals" aria-label="Other theories">
+          {ranked.slice(1).map((h) => (
+            <li key={h.id} className={h.status} title={h.statement}>
+              <span className="num">{h.id}</span>
+              <span className="rival-text">{h.statement}</span>
+              <span className="num">{h.status === 'rejected' ? 'ruled out' : `${Math.round(h.confidence * 100)}%`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
@@ -50,17 +55,18 @@ function TaskRow({ task }: { task: Task }) {
   const setHover = useStore((s) => s.setHover)
   const active = task.status === 'running' || task.status === 'waiting'
   const color = AGENTS[task.owner].color
+  // A finished task folds down to its title, so the live part of the plan stays in view.
+  const folded = !open && (task.status === 'done' || task.status === 'cancelled')
   return (
     <li
       data-task={task.id}
-      className={`task ${task.status} ${active ? 'active' : ''}`}
+      className={`task ${task.status} ${active ? 'active' : ''} ${folded ? 'folded' : ''}`}
+      style={{ ['--c' as string]: color }}
       onMouseEnter={() => task.service && setHover(task.service)}
       onMouseLeave={() => task.service && setHover(null)}
     >
       <button type="button" className="task-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="tid" style={{ borderColor: color, color: active ? '#05070d' : color, background: active ? color : 'transparent' }}>
-          {task.id}
-        </span>
+        <span className="tid">{task.id}</span>
         <span className="title">{task.title}</span>
         <span className="state">
           {task.status === 'running' ? (
@@ -70,16 +76,18 @@ function TaskRow({ task }: { task: Task }) {
           )}
         </span>
       </button>
-      <div className="task-meta">
-        <AgentName id={task.owner} />
-        {task.service && <span>{nameOf(task.service)}</span>}
-        {task.depends_on.length > 0 && <span className="num">after {task.depends_on.join(' ')}</span>}
-        <span className="status-word">{STATUS[task.status]}</span>
-      </div>
-      {(open || active) && task.detail && <p className="task-detail">{task.detail}</p>}
-      {/* A finished task folds down to its title so the live part of the plan stays in view. */}
-      {task.result && (open || task.status !== 'done') && <p className={`task-result ${open ? 'open' : ''}`}>{task.result}</p>}
-      {task.status === 'cancelled' && task.reason && <p className="task-result open">{task.reason}</p>}
+      {!folded && (
+        <div className="task-meta">
+          <AgentName id={task.owner} />
+          {task.service && <span className="where">{nameOf(task.service)}</span>}
+          {task.depends_on.length > 0 && <span className="num">after {task.depends_on.join(' ')}</span>}
+          <span className="status-word">{STATUS[task.status]}</span>
+        </div>
+      )}
+      {open && task.detail && <p className="task-detail">{task.detail}</p>}
+      {!open && active && task.detail && <Fold className="task-detail" text={task.detail} lines={2} />}
+      {task.result && (open || (task.status !== 'done' && task.status !== 'cancelled')) && <Fold className="task-result" text={task.result} lines={open ? 40 : 2} />}
+      {task.status === 'cancelled' && open && task.reason && <p className="task-result">{task.reason}</p>}
     </li>
   )
 }
@@ -107,7 +115,7 @@ function HealthBlock({ run }: { run: RunState }) {
     <section className="health">
       <header>
         <h2>System health</h2>
-        <span>{bad ? `${bad} of ${total} unhealthy` : `all ${total} healthy`}</span>
+        <span className={bad ? 'some-bad' : ''}>{bad ? `${bad} of ${total} unhealthy` : `all ${total} healthy`}</span>
       </header>
       {rows.length === 0 && <p className="quiet">Nothing has been unhealthy in the last 40 minutes.</p>}
       {rows.map(({ s, h, hist }) => (
@@ -149,7 +157,8 @@ export default function PlanSheet() {
 
   // Keep the live part of the plan in view: the task being worked on, or the newest re-plan.
   const scroller = useRef<HTMLDivElement>(null)
-  const [wide, setWide] = useState(false)
+  const ranked = [...run.hypotheses].sort((a, b) => Number(a.status === 'rejected') - Number(b.status === 'rejected') || b.confidence - a.confidence)
+  const verdict = ranked[0] ? [...run.challenges].reverse().find((c) => c.hypothesis === ranked[0].id) : undefined
   const focus = run.tasks.find((t) => t.status === 'waiting')?.id ?? run.tasks.find((t) => t.status === 'running')?.id ?? null
   useEffect(() => {
     const box = scroller.current
@@ -161,9 +170,10 @@ export default function PlanSheet() {
 
   return (
     <aside className="sheet left" aria-label="Plan">
-      <section className="block">
+      <section className="block theory-block">
         <header>
           <h2>Leading theory</h2>
+          {ranked[0] && <span className={`verdict ${verdict?.verdict ?? 'none'}`}>{verdict ? `Skeptic: ${verdict.verdict}` : 'Not yet challenged'}</span>}
         </header>
         <Theory run={run} />
       </section>
@@ -171,15 +181,30 @@ export default function PlanSheet() {
       <section className="block grow">
         <header>
           <h2>Plan</h2>
-          <span>
-            {revision ? `v${revision}` : 'no plan yet'}
-            {live.length > 0 && `, ${done} of ${live.length} done`}
+          <span className="plan-count">
+            {revision ? <b className="num">v{revision}</b> : 'no plan yet'}
+            {live.length > 0 && (
+              <>
+                <b className="num">
+                  {done}/{live.length}
+                </b>{' '}
+                done
+              </>
+            )}
           </span>
         </header>
+        {live.length > 0 && (
+          <div className="strip" role="img" aria-label={`${done} of ${live.length} tasks done`}>
+            {live.map((t) => (
+              <i key={t.id} className={t.status} style={{ ['--c' as string]: AGENTS[t.owner].color }} title={`${t.id}: ${t.title}`} />
+            ))}
+          </div>
+        )}
         {run.assessment && (
-          <button type="button" className={`assessment ${wide ? 'open' : ''}`} onClick={() => setWide(!wide)} aria-expanded={wide} title="The Commander's current reading of the incident">
-            {run.assessment}
-          </button>
+          <div className="reading">
+            <h3>The Commander's reading</h3>
+            <Fold text={run.assessment} lines={2} />
+          </div>
         )}
         {orders.length > 0 && (
           <div className="orders">
@@ -187,7 +212,8 @@ export default function PlanSheet() {
             <ul>
               {orders.map((o, i) => (
                 <li key={i}>
-                  <span className="num">{hhmm(o.clock)}</span> {o.text}
+                  <span className="num">{hhmm(o.clock)}</span>
+                  <Fold text={o.text} lines={2} />
                 </li>
               ))}
             </ul>
@@ -207,7 +233,7 @@ export default function PlanSheet() {
                   </span>
                   {change?.byHuman && <span className="by-human">after your message</span>}
                 </div>
-                {change?.reason && <p className="rev-why">{change.reason}{cancelled.length > 0 && ` Dropped ${cancelled.join(', ')}.`}</p>}
+                {change?.reason && <Fold className="rev-why" text={`${change.reason}${cancelled.length > 0 ? ` Dropped ${cancelled.join(', ')}.` : ''}`} lines={2} />}
                 <ul>
                   {g.tasks.map((t) => (
                     <TaskRow key={t.id} task={t} />
