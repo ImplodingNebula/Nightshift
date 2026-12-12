@@ -4,7 +4,14 @@
 # (py -3 -m http.server 8766 --bind 127.0.0.1) so the fonts and images load.
 set -e
 cd "$(dirname "$0")/.."
-api/.venv/Scripts/python report/build.py
+PY=api/.venv/Scripts/python
+[ -x "$PY" ] || PY=api/.venv/bin/python
+if ! curl -s -o /dev/null "http://127.0.0.1:8766/report/build.py"; then
+  echo "Start a web server on the project root first, in another terminal:"
+  echo "  py -3 -m http.server 8766 --bind 127.0.0.1     (python3 on Linux/macOS)"
+  exit 1
+fi
+"$PY" report/build.py
 cd report/out
 OUT="$(cd .. && (pwd -W 2>/dev/null || pwd))/Nightshift_Report.pdf"
 playwright-cli goto "http://127.0.0.1:8766/report/out/report.html?t=$(date +%s)" > /dev/null
