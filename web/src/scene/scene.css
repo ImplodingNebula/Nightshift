@@ -67,6 +67,18 @@
 .svc.degraded .vital {
   color: var(--warn);
 }
+/* On the first screen: the service where the previewed incident begins. */
+.svc .origin {
+  order: -1;
+  margin-bottom: 2px;
+  padding: 1px 7px 2px;
+  border: 1px solid var(--bad);
+  border-radius: 999px;
+  background: #2a0f10;
+  font: 620 11px/1.25 var(--sans);
+  color: #fff;
+  animation: arrive 0.35s var(--ease) both;
+}
 .svc .vital.quiet {
   font: 450 11px/1.2 var(--sans);
   color: var(--ink-3);

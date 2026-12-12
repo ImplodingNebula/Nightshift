@@ -38,6 +38,10 @@ export interface Scenario {
   demonstrates: string[]
   start_clock: string
   order: number
+  /** The service the fault starts at. */
+  root: string
+  /** The services already unhealthy when the page goes out. */
+  hit: Record<string, Health>
 }
 
 export interface RunMeta {
@@ -154,7 +158,7 @@ export interface Health {
 
 export interface AgentLive {
   state: 'idle' | 'thinking' | 'tool' | 'waiting'
-  /** A service id, 'lib' for the knowledge base, 'desk' for the Commander's desk, or null when parked. */
+  /** A service id, 'lib' for the knowledge base, 'desk' for the Commander's place at the incident board, or null when it has nothing to look at. */
   target: string | null
   doing: string
   task: string | null

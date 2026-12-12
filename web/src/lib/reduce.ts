@@ -2,7 +2,7 @@
 // through here, one event at a time, so a replay looks exactly like the run it recorded.
 
 import { AGENT_IDS } from '../types'
-import { describeAction, nameOf } from './format'
+import { describeAction, nameOf, startNote } from './format'
 import type {
   AgentId,
   Approval,
@@ -201,7 +201,7 @@ export function reduce(prev: RunState, e: RunEvent, services: Set<string>): RunS
           task: task.id,
           target: cur.target ?? (task.owner === 'librarian' ? 'lib' : task.service),
           state: cur.state === 'idle' ? 'thinking' : cur.state,
-          doing: cur.doing || 'starting',
+          doing: cur.doing || startNote(run.tasks, task.id),
         })
       }
       break

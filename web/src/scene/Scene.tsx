@@ -27,15 +27,19 @@ import {
 } from 'three'
 import type { Camera, Group, Mesh, Object3D } from 'three'
 import { AGENTS, HEALTH_COLOR } from '../lib/agents'
-import { useStore } from '../store'
+import { healthNow, useStore } from '../store'
 import { AGENT_IDS } from '../types'
 import { SceneWait } from '../ui/bits'
 import type { AgentId, Service, Task } from '../types'
+import type { Worker } from './board'
+import { SEAT, SEAT_REACH, SEAT_SIZE, aim, landed, noCarry } from './board'
+import { drawable, frame, outline } from './fit'
+import { hoverTracker } from './hover'
 import { BEAM_FRAG, BEAM_VERT, BODY_FRAG, FLOOR_FRAG, FLOOR_VERT, GLOW_FRAG, NODE_VERT, PLAIN_VERT, POOL_FRAG, RING_FRAG, SCAN_FRAG, TRIP_FRAG } from './glsl'
 import { CREW_Z, DESK, LAMP_HEIGHT, LEAN, LIB, TIER_LABEL, TIER_X, TIER_Z, place, settle, smooth, spot } from './layout'
 import { TIER_TINT, shapeOf } from './shapes'
 import type { Shape } from './shapes'
-import { CAMERA_USED, viewBus } from './view'
+import { CAMERA_USED, frameStep, sway, viewBus } from './view'
 import './scene.css'
 
 /** The sky. The floor dissolves into exactly this colour. */
@@ -61,6 +65,10 @@ const live = {
    * rest of the map steps back so those connections can be read. Empty when nothing is singled out.
    */
   focus: { id: null as string | null, near: new Set<string>() },
+  /** 1 at the moment a report reaches the incident board, fading out after. */
+  report: 0,
+  /** How brightly each worker's seat at the board is lit: 0 while that agent is out on the floor. */
+  seat: { investigator: 0, librarian: 0, operator: 0, skeptic: 0 } as Record<Worker, number>,
 }
 /** True when this service should step back because another one is singled out. */
 const aside = (id: string) => live.focus.near.size > 0 && !live.focus.near.has(id)
@@ -120,9 +128,10 @@ function Floor({ services, pos }: { services: Service[]; pos: Map<string, Vector
       colors[i].set(c.r, c.g, c.b, 0)
       i++
     }
+    const sick = healthNow(useStore.getState())
     for (const [id, p] of pos) {
       if (i >= 24) break
-      const status = run?.health[id]?.status ?? 'ok'
+      const status = sick?.[id]?.status ?? 'ok'
       const seen = run ? !!run.seen[id] : true
       let h = heat.current.get(id)
       if (!h) heat.current.set(id, (h = { x: 0, v: 0 }))
@@ -210,43 +219,11 @@ function boxOf(shape: Shape): [number, number, number] {
   return [Math.max(Math.abs(all.min.x), all.max.x, 0.7) * 2 + pad * 2, Math.max(shape.h, all.max.y) + pad, Math.max(Math.abs(all.min.z), all.max.z, 0.5) * 2 + pad * 2]
 }
 
-// What the pointer is on is noted at once; the card follows after a short rest and stays for a
-// moment after the pointer leaves, so crossing the map does not make cards flash. Leaving one
-// thing and arriving at the next are kept apart: whichever of the two is reported first, the card
-// ends up on the thing the pointer is on.
-const pointer = { on: null as string | null, inside: false, timer: 0, waiting: false }
-function settleHover() {
-  window.clearTimeout(pointer.timer)
-  pointer.waiting = false
-  const shown = useStore.getState().hover
-  if (shown === pointer.on) return
-  pointer.waiting = true
-  pointer.timer = window.setTimeout(
-    () => {
-      pointer.waiting = false
-      const { hover, setHover } = useStore.getState()
-      if (hover !== pointer.on) setHover(pointer.on)
-    },
-    pointer.on ? (shown ? 70 : 120) : 150,
-  )
-}
-function hoverIn(id: string) {
-  if (pointer.on === id && (pointer.waiting || useStore.getState().hover === id)) return
-  pointer.on = id
-  settleHover()
-}
-function hoverOut(id: string) {
-  if (pointer.on !== id) return
-  pointer.on = null
-  settleHover()
-}
-function hoverOff() {
-  window.clearTimeout(pointer.timer)
-  pointer.waiting = false
-  pointer.on = null
-  const { hover, setHover } = useStore.getState()
-  if (hover) setHover(null)
-}
+// What the pointer is on, and the card that follows it after a short rest.
+const pointer = hoverTracker(
+  () => useStore.getState().hover,
+  (id) => useStore.getState().setHover(id),
+)
 /**
  * Pointer handlers for a hit box. Moving over the box counts as arriving on it too, so a card
  * comes back after a drag ends or after anything else has put it away.
@@ -255,9 +232,9 @@ function hit(id: string) {
   const arrive = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
     // Not while the map is being dragged.
-    if (e.nativeEvent.buttons === 0) hoverIn(id)
+    if (e.nativeEvent.buttons === 0) pointer.arrive(id)
   }
-  return { onPointerOver: arrive, onPointerMove: arrive, onPointerOut: () => hoverOut(id) }
+  return { onPointerOver: arrive, onPointerMove: arrive, onPointerOut: () => pointer.leave(id) }
 }
 
 function ServiceNode({ service, at }: { service: Service; at: Vector3 }) {
@@ -317,7 +294,7 @@ function ServiceNode({ service, at }: { service: Service; at: Vector3 }) {
   useFrame((_, dt) => {
     const { run, hover } = useStore.getState()
     const u = mats.u
-    const health = run?.health[service.id]
+    const health = healthNow(useStore.getState())?.[service.id]
     const status = health?.status ?? 'ok'
     const seen = run ? !!run.seen[service.id] : true
     target.set(status === 'ok' ? own : HEALTH_COLOR[status])
@@ -402,9 +379,10 @@ function ServiceNode({ service, at }: { service: Service; at: Vector3 }) {
 }
 
 function ServiceLabel({ service }: { service: Service }) {
-  const health = useStore((s) => s.run?.health[service.id])
+  const health = useStore((s) => healthNow(s)?.[service.id])
+  // On the first screen, the service where the previewed incident starts.
+  const origin = useStore((s) => !s.run && s.preview?.root === service.id)
   const seen = useStore((s) => (s.run ? !!s.run.seen[service.id] : true))
-  const running = useStore((s) => !!s.run)
   const hover = useStore((s) => s.hover === service.id)
   // Another service is singled out and this one is not wired to it.
   const far = useStore((s) => {
@@ -427,7 +405,8 @@ function ServiceLabel({ service }: { service: Service }) {
     <Html portal={PORTAL} center zIndexRange={[20, 0]} className="svc-wrap">
       <div className={`svc ${status} ${seen ? 'seen' : 'unseen'} ${hover ? 'hover' : ''} ${far && status === 'ok' ? 'far' : ''}`}>
         <span className="name">{service.label}</span>
-        {running && status !== 'ok' && health && (
+        {origin && <span className="origin">the fault starts here</span>}
+        {status !== 'ok' && health && (
           <span className="vital">{health.error_rate >= 1 ? `${health.error_rate.toFixed(0)}% errors` : `${Math.round(health.latency_p95)} ms`}</span>
         )}
         {landed && fresh === landed.seq && <span className={`landed ${landed.accepted ? '' : 'no'}`}>{landed.accepted ? 'change applied' : 'change refused'}</span>}
@@ -447,7 +426,7 @@ const probe2 = new Vector3()
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 /** Things drawn over the map that a card must not slide under: the crew list, the key, the view buttons. */
-const COVERS = '.sheet.legend, .key, .viewctl-btns, .toast'
+const COVERS = '.sheet.legend, .key, .brief, .viewctl-btns, .toast'
 /**
  * The line from a service to its card first runs out at an angle, then straight into the card. Two
  * lengths, each given as the angled part and the straight part: the short one is used wherever it
@@ -476,7 +455,7 @@ function HoverCard({ pos }: { pos: Map<string, Vector3> }) {
   const system = useStore((s) => s.system)
   const kb = useStore((s) => s.kb.length)
   const opened = useStore((s) => (s.run ? Object.keys(s.run.docs).length : -1))
-  const health = useStore((s) => (s.hover ? s.run?.health[s.hover] : undefined))
+  const health = useStore((s) => (s.hover ? healthNow(s)?.[s.hover] : undefined))
   const unseen = useStore((s) => !!s.run && !!s.hover && !s.run.seen[s.hover])
   const card = useRef<HTMLDivElement>(null)
   const lead = useRef<SVGSVGElement>(null)
@@ -672,13 +651,13 @@ function HoverCard({ pos }: { pos: Map<string, Vector3> }) {
         ) : (
           <div ref={card} className="hovercard">
             <header>
-              <b>{id === 'lib' ? 'Knowledge base' : "Commander's desk"}</b>
+              <b>{id === 'lib' ? 'Knowledge base' : 'Incident board'}</b>
               <i>The crew</i>
             </header>
             <p>
               {id === 'lib'
                 ? `Where the Librarian looks things up: ${kb} runbooks, service notes and write-ups of past incidents. A document lights up once the crew has opened it.`
-                : 'Where the Commander reads what the others found, writes the plan and changes it. The desk is lit while the Commander is thinking.'}
+                : 'The one thing the crew shares: the plan, the theories and the evidence. The Commander writes the plan here. The others read it before a task and bring back what they found; each rests at its own seat in between.'}
             </p>
             <p className="wires quiet">
               Not part of {system.company}'s system: this is the crew's own side of the floor.{id === 'lib' && opened >= 0 ? ` ${opened} opened in this run.` : ''}
@@ -729,14 +708,14 @@ const TRIP_COLOR = new Color(0.5, 0.66, 1.25)
 function Edge({ from, to, a, b }: { from: string; to: string; a: Vector3; b: Vector3 }) {
   // A dependency carries trouble when the thing depended on is unhealthy and so is its user.
   const hot = useStore((s) => {
-    const h = s.run?.health
+    const h = healthNow(s)
     return !!h && !!h[to] && !!h[from] && h[to].status !== 'ok' && h[from].status !== 'ok'
   })
   const lit = useStore((s) => (s.run ? !!s.run.seen[from] && !!s.run.seen[to] : true))
   const running = useStore((s) => !!s.run)
   // A request only travels where both ends are well.
   const calm = useStore((s) => {
-    const h = s.run?.health
+    const h = healthNow(s)
     return !h || ((h[to]?.status ?? 'ok') === 'ok' && (h[from]?.status ?? 'ok') === 'ok')
   })
   // 1 when this line belongs to the service under the pointer, -1 when another service is singled
@@ -825,13 +804,20 @@ function Edge({ from, to, a, b }: { from: string; to: string; a: Vector3; b: Vec
   )
 }
 
-// ---- the knowledge base and the desk ------------------------------------------------------------
+// ---- the knowledge base and the incident board -------------------------------------------------
 
 const BOOK = new BoxGeometry(0.26, 1, 0.6)
 const SHELF = new BoxGeometry(4.2, 0.12, 2.9)
 const PLINTH = new CylinderGeometry(1.5, 1.7, 0.4, 6)
 const DESK_RING = new TorusGeometry(1.16, 0.045, 8, 6).rotateX(Math.PI / 2)
 const DESK_CORE = new CylinderGeometry(0.3, 0.3, 0.05, 6)
+/** The height of the top of the board, which the chairs stand on. */
+const SEAT_HEIGHT = 0.42
+// A chair, built facing +z: four legs, a seat and a back.
+const CHAIR_LEG = 0.2
+const CHAIR_SEAT = new BoxGeometry(SEAT_SIZE, 0.07, SEAT_SIZE).translate(0, CHAIR_LEG + 0.035, 0)
+const CHAIR_BACK = new BoxGeometry(SEAT_SIZE, 0.4, 0.07).translate(0, CHAIR_LEG + 0.07 + 0.2, -SEAT_SIZE / 2 + 0.035)
+const CHAIR_LEGS = [-1, 1].flatMap((x) => [-1, 1].map((z) => new BoxGeometry(0.06, CHAIR_LEG, 0.06).translate(x * (SEAT_SIZE / 2 - 0.03), CHAIR_LEG / 2, z * (SEAT_SIZE / 2 - 0.03))))
 
 const LIB_HIT = hit('lib')
 const DESK_HIT = hit('desk')
@@ -867,13 +853,37 @@ function Library() {
   )
 }
 
+/**
+ * One worker's chair on the board, in its colour and facing the middle: faint while the agent is
+ * out on the floor, lit while it is home.
+ */
+function Seat({ id }: { id: Worker }) {
+  const mats = useMats(AGENTS[id].color, 1.1)
+  useFrame(() => {
+    mats.u.uSeen.value = live.seat[id]
+    mats.u.uTime.value = live.time
+  })
+  const [x, z] = SEAT[id]
+  return (
+    <group position={[x, SEAT_HEIGHT - 0.02, z]} rotation-y={Math.atan2(-x, -z)}>
+      <mesh geometry={CHAIR_SEAT} material={mats.glow} />
+      <mesh geometry={CHAIR_BACK} material={mats.glow} />
+      {CHAIR_LEGS.map((leg, i) => (
+        <mesh key={i} geometry={leg} material={mats.body} />
+      ))}
+    </group>
+  )
+}
+
 function Desk() {
   const mats = useMats(AGENTS.commander.color, 0.5)
   const lit = useRef({ x: 0, v: 0 })
   useFrame((_, dt) => {
     const run = useStore.getState().run
     const active = run ? run.agents.commander.state !== 'idle' : false
-    mats.u.uSeen.value = go(lit.current, active ? 1 : run ? 0.25 : 0.6, 0.6, dt)
+    // The board brightens for a moment when a report reaches it.
+    live.report = Math.max(0, live.report - dt / 0.9)
+    mats.u.uSeen.value = Math.max(go(lit.current, active ? 1 : run ? 0.25 : 0.6, 0.6, dt), STILL ? 0 : live.report)
     mats.u.uTime.value = live.time
   })
   return (
@@ -882,10 +892,13 @@ function Desk() {
       <mesh position-y={0.2} geometry={PLINTH} material={mats.body} />
       <mesh position-y={0.43} geometry={DESK_RING} material={mats.glow} />
       <mesh position-y={0.42} geometry={DESK_CORE} material={mats.glow} />
+      {(Object.keys(SEAT) as Worker[]).map((id) => (
+        <Seat key={id} id={id} />
+      ))}
       <Front r={2.1}>
         <Html portal={PORTAL} center zIndexRange={[20, 0]} className="svc-wrap">
           <div className="svc seen place">
-            <span className="name">Commander's desk</span>
+            <span className="name">Incident board</span>
           </div>
         </Html>
       </Front>
@@ -897,16 +910,27 @@ function Desk() {
 
 const CONE = new CylinderGeometry(0.02, 1, 1, 48, 1, true).translate(0, -0.5, 0)
 const DOWN = new Vector3(0, -1, 0)
+/** The width of a light on the floor, and how high a parked one sits: on top of the board. */
+const POOL_SIZE = 5.4
+/** Each worker's seat at the incident board, where its light rests when it has nothing to look at. */
+const SEATS = Object.fromEntries(Object.entries(SEAT).map(([id, [x, z]]) => [id, new Vector3(DESK.x + x, 0, DESK.z + z)])) as Record<Worker, Vector3>
 
 function Beam({ id, pos, tops }: { id: AgentId; pos: Map<string, Vector3>; tops: Map<string, number> }) {
   const cone = useRef<Mesh>(null)
   const pool = useRef<Group>(null)
+  const disc = useRef<Mesh>(null)
+  const ripple = useRef<Mesh>(null)
   const stand = useRef<Group>(null)
   const color = AGENTS[id].color
+  const seat = id === 'commander' ? null : SEATS[id]
   const s = useRef({
-    at: (spot(id === 'commander' ? 'desk' : id === 'librarian' ? 'lib' : null, pos) ?? new Vector3(LEAN[id][0] * 3, 0, -3)).clone(),
+    at: (seat ?? DESK).clone(),
     vel: new Vector3(),
     power: { x: 0, v: 0 },
+    // 1 while the light sits in its seat at the board, 0 while it is out on the floor.
+    park: { x: seat ? 1 : 0, v: 0 },
+    carry: noCarry(),
+    ripple: 1,
     flash: { x: 0, v: 0 },
     top: { x: 1.2, v: 0 },
     hold: 0,
@@ -938,6 +962,19 @@ function Beam({ id, pos, tops }: { id: AgentId; pos: Map<string, Vector3>; tops:
       }),
     [color],
   )
+  const rippleMat = useMemo(
+    () =>
+      new ShaderMaterial({
+        vertexShader: PLAIN_VERT,
+        fragmentShader: RING_FRAG,
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        uniforms: { uColor: { value: new Color(color) }, uPhase: { value: 1 }, uPower: { value: 0 } },
+      }),
+    [color],
+  )
+  useEffect(() => () => rippleMat.dispose(), [rippleMat])
   const dir = useMemo(() => new Vector3(), [])
 
   useFrame((_, dt) => {
@@ -946,17 +983,13 @@ function Beam({ id, pos, tops }: { id: AgentId; pos: Map<string, Vector3>; tops:
     const agent = run?.agents[id]
     const gate = run?.approvals.find((a) => a.status === 'pending')
     const gateAt = gate?.service ? pos.get(gate.service) : null
+    const busy = !!agent && agent.state !== 'idle'
 
-    let want = agent ? spot(agent.target, pos) : null
-    let on: string | null = want ? (agent?.target ?? null) : null
-    let power = agent && agent.state !== 'idle' && want ? 1 : 0
-    // While a decision is waiting, every light turns to the service in question.
-    if (gateAt && id !== 'commander') {
-      if (!want || power === 0) power = 0.62
-      want = gateAt
-      on = gate!.service
-      if (gate?.by === id) power = 1.25
-    }
+    const own = agent ? spot(agent.target, pos) : null
+    const { where, power } = aim(!!seat, busy, !!own, !gateAt ? 'none' : gate?.by === id ? 'mine' : 'other')
+    const home = where === 'seat'
+    const want = where === 'gate' ? gateAt : home ? seat : own
+    const on = where === 'gate' ? gate!.service : where === 'target' ? agent!.target : null
     // The tag's stem ends on top of the thing being worked on, not in the air above it.
     const top = go(st.top, on ? (tops.get(on) ?? 1.2) : st.top.x, 0.5, dt)
     if (stand.current) stand.current.position.y = top + 0.1
@@ -965,6 +998,15 @@ function Beam({ id, pos, tops }: { id: AgentId; pos: Map<string, Vector3>; tops:
       else smooth(st.at, want, st.vel, 0.55, Math.min(dt, 0.2))
     }
     const lit = go(st.power, power, 0.45, dt)
+    // Parked, the light is gone and its seat on the board is lit instead, so several agents at
+    // the board never add up to a blaze.
+    const seated = home && st.at.distanceTo(seat!) < SEAT_REACH
+    const park = go(st.park, seated ? 1 : 0, 0.4, dt)
+    const out = lit * (1 - park)
+    if (seat && landed(st.carry, busy, !!agent?.task, seated)) {
+      st.ripple = 0
+      live.report = 1
+    }
     // Each tool call makes the light swell briefly.
     if (agent && agent.calls !== st.calls) {
       st.calls = agent.calls
@@ -973,14 +1015,28 @@ function Beam({ id, pos, tops }: { id: AgentId; pos: Map<string, Vector3>; tops:
     st.hold = Math.max(0, st.hold - dt)
     const flash = STILL ? 0 : go(st.flash, st.hold > 0 ? 1 : 0, 0.22, dt)
     live.beam[id].at.copy(st.at)
-    live.beam[id].power = lit
+    live.beam[id].power = out
 
     const breathe = STILL ? 1 : 0.94 + 0.06 * Math.sin(live.time * 1.7 + LEAN[id][0] * 4)
-    beamMat.uniforms.uPower.value = lit * breathe
+    beamMat.uniforms.uPower.value = out * breathe
     beamMat.uniforms.uTime.value = live.time
     beamMat.uniforms.uFlash.value = flash
-    poolMat.uniforms.uPower.value = lit * breathe
+    poolMat.uniforms.uPower.value = out * breathe
     poolMat.uniforms.uFlash.value = flash
+    // The pool draws in to its seat as it arrives. A waiting agent's seat glows low; one reading
+    // the board for its next task glows full.
+    if (disc.current) {
+      disc.current.scale.setScalar(MathUtils.lerp(POOL_SIZE, SEAT_SIZE, park))
+      disc.current.position.y = SEAT_HEIGHT * park
+    }
+    if (seat) live.seat[id as Worker] = park * (busy ? 1 : 0.5)
+    // A report reaching the board: one ring of the agent's colour spreads out from it.
+    if (ripple.current) {
+      if (st.ripple < 1) st.ripple = STILL ? 1 : Math.min(1, st.ripple + dt / 1.1)
+      rippleMat.uniforms.uPhase.value = st.ripple
+      rippleMat.uniforms.uPower.value = st.ripple < 1 ? 1.5 : 0
+      ripple.current.visible = st.ripple < 1
+    }
     if (cone.current) {
       // The lamp travels with its light, a little to its own side of whatever it is lighting.
       cone.current.position.set(st.at.x + LEAN[id][0], LAMP_HEIGHT, st.at.z + LEAN[id][1])
@@ -989,11 +1045,11 @@ function Beam({ id, pos, tops }: { id: AgentId; pos: Map<string, Vector3>; tops:
       st.quat.setFromUnitVectors(DOWN, dir.normalize())
       cone.current.quaternion.copy(st.quat)
       cone.current.scale.set(1.6, len, 1.6)
-      cone.current.visible = lit > 0.01
+      cone.current.visible = out > 0.01
     }
     if (pool.current) {
       pool.current.position.set(st.at.x, 0.04, st.at.z)
-      pool.current.visible = lit > 0.01
+      pool.current.visible = out > 0.01
     }
   })
 
@@ -1001,11 +1057,12 @@ function Beam({ id, pos, tops }: { id: AgentId; pos: Map<string, Vector3>; tops:
     <>
       <mesh ref={cone} geometry={CONE} material={beamMat} renderOrder={5} />
       <group ref={pool}>
-        <mesh geometry={RING_GEO} material={poolMat} rotation-x={-Math.PI / 2} scale={5.4} renderOrder={4} />
+        <mesh ref={disc} geometry={RING_GEO} material={poolMat} rotation-x={-Math.PI / 2} scale={POOL_SIZE} renderOrder={4} />
         <group ref={stand} position-y={1.3}>
           <AgentTag id={id} />
         </group>
       </group>
+      {seat && <mesh ref={ripple} geometry={RING_GEO} material={rippleMat} position={[DESK.x, 0.05, DESK.z]} rotation-x={-Math.PI / 2} scale={7.2} visible={false} renderOrder={4} />}
     </>
   )
 }
@@ -1056,84 +1113,8 @@ const POLAR = 0.98
 /** The point the camera looks at can be moved, but not off the floor. */
 const BOUNDS = new Box3(new Vector3(-17, 0, -19), new Vector3(15, 0, 14))
 const probe = new Vector3()
-const fitCam = new PerspectiveCamera()
-const fitRight = new Vector3()
-const fitUp = new Vector3()
-
 const width = (selector: string) => (document.querySelector(selector) as HTMLElement | null)?.offsetWidth ?? 0
 const height = (selector: string) => (document.querySelector(selector) as HTMLElement | null)?.offsetHeight ?? 0
-
-/** The outline of something standing on the floor: its footprint, its name in front, its top. */
-function outline(out: Vector3[], x: number, z: number, half: number, top: number, name: number) {
-  out.push(new Vector3(x - half, 0, z - half), new Vector3(x + half, 0, z - half), new Vector3(x - half, 0, z + half + name), new Vector3(x + half, 0, z + half + name), new Vector3(x, top, z - half))
-}
-
-type Inset = { l: number; r: number; t: number; b: number }
-type Box = { x0: number; y0: number; x1: number; y1: number }
-
-/**
- * Works out where the camera has to stand so that the given points fill the part of the window
- * that no panel covers, and sit in the middle of it. Returns the distance, and how far (in pixels)
- * the picture has to be shifted from the centre of the window. Given a box to keep clear (in window
- * pixels), it also says whether any of the points ended up inside it.
- */
-function frame(points: Vector3[], target: Vector3, azimuth: number, polar: number, fov: number, w: number, h: number, inset: Inset, nearest: number, clear?: Box) {
-  const freeW = Math.max(160, w - inset.l - inset.r - 36)
-  const freeH = Math.max(120, h - inset.t - inset.b - 28)
-  const wantX = (inset.l - inset.r) / 2
-  const wantY = (inset.b - inset.t) / 2
-  const tan = Math.tan(MathUtils.degToRad(fov) / 2)
-  fitCam.fov = fov
-  fitCam.aspect = w / h
-  fitCam.near = 0.5
-  fitCam.far = 900
-  fitCam.updateProjectionMatrix()
-  let d = 60
-  let sx = 0
-  let sy = 0
-  const stand = () => {
-    fitCam.position.set(target.x + d * Math.sin(polar) * Math.sin(azimuth), target.y + d * Math.cos(polar), target.z + d * Math.sin(polar) * Math.cos(azimuth))
-    fitCam.lookAt(target)
-    fitCam.updateMatrixWorld()
-    const unitsPerPx = (2 * d * tan) / h
-    fitRight.setFromMatrixColumn(fitCam.matrixWorld, 0)
-    fitUp.setFromMatrixColumn(fitCam.matrixWorld, 1)
-    fitCam.position.addScaledVector(fitRight, -sx * unitsPerPx).addScaledVector(fitUp, -sy * unitsPerPx)
-    fitCam.updateMatrixWorld()
-  }
-  // Perspective makes this a little circular (moving the camera changes the outline), so the
-  // answer is refined a few times; it settles within a pixel.
-  for (let i = 0; i < 9; i++) {
-    stand()
-    let x0 = Infinity
-    let x1 = -Infinity
-    let y0 = Infinity
-    let y1 = -Infinity
-    for (const p of points) {
-      probe.copy(p).project(fitCam)
-      const x = (probe.x * w) / 2
-      const y = (probe.y * h) / 2
-      x0 = Math.min(x0, x)
-      x1 = Math.max(x1, x)
-      y0 = Math.min(y0, y)
-      y1 = Math.max(y1, y)
-    }
-    sx += wantX - (x0 + x1) / 2
-    sy += wantY - (y0 + y1) / 2
-    d = MathUtils.clamp(d * Math.max((x1 - x0) / freeW, (y1 - y0) / freeH), nearest, 170)
-  }
-  let hit = false
-  if (clear) {
-    stand()
-    for (const p of points) {
-      probe.copy(p).project(fitCam)
-      const x = w / 2 + (probe.x * w) / 2
-      const y = h / 2 - (probe.y * h) / 2
-      if (x > clear.x0 && x < clear.x1 && y > clear.y0 && y < clear.y1) hit = true
-    }
-  }
-  return { d, sx, sy, hit }
-}
 
 /**
  * Drag to turn, right-drag (or Shift-drag, or the arrow keys) to move, wheel to zoom towards the
@@ -1160,7 +1141,7 @@ function Rig({ pos, onPlaced }: { pos: Map<string, Vector3>; onPlaced: () => voi
     const c = controls.current
     if (!c) return
     const touch = () => {
-      hoverOff()
+      pointer.off()
       st.current.lastInput = performance.now() / 1000
       if (!st.current.used) {
         st.current.used = true
@@ -1205,10 +1186,13 @@ function Rig({ pos, onPlaced }: { pos: Map<string, Vector3>; onPlaced: () => voi
     }
   }, [])
 
-  useFrame((_, dt) => {
+  useFrame((_, raw) => {
+    // The first frame after the tab was hidden reports the whole time away as one step.
+    const dt = frameStep(raw)
     if (!STILL) live.time += dt // nothing drifts when motion is reduced
     const c = controls.current
-    if (!c) return
+    // With no window to draw in there is nothing to frame, and the sums below would divide by zero.
+    if (!c || !drawable(size.width, size.height)) return
     const s = st.current
     const { run, system, hover } = useStore.getState()
     const gate = run?.approvals.find((a) => a.status === 'pending')
@@ -1337,7 +1321,7 @@ function Rig({ pos, onPlaced }: { pos: Map<string, Vector3>; onPlaced: () => voi
     // Left alone, the floor sways a few degrees either way so the lights and shapes keep moving.
     const idle = performance.now() / 1000 - s.lastInput > 12
     // Asked for as an eased move: a move without easing would cut short any glide in progress.
-    if (!STILL && idle) void c.rotate(Math.cos(live.time * 0.13) * 0.0085 * dt, 0, true)
+    if (!STILL && idle) void c.rotate(sway(live.time, raw), 0, true)
 
     c.getTarget(probe)
     probe.set(camera.position.x - probe.x, 0, camera.position.z - probe.z)
@@ -1447,7 +1431,7 @@ export default function Scene() {
       onPointerEnter={() => void (pointer.inside = true)}
       onPointerLeave={() => {
         pointer.inside = false
-        hoverOff()
+        pointer.off()
       }}
     >
       <SceneWait />

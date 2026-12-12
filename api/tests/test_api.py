@@ -29,6 +29,18 @@ def test_scenarios_are_six_and_ordered(client):
     assert {"id", "title", "summary", "page", "start_clock"} <= set(rows[0])
 
 
+def test_scenarios_say_where_the_fault_starts_and_what_it_has_hit(client):
+    services = {s["id"] for s in client.get("/api/system").json()["services"]}
+    for row in client.get("/api/scenarios").json():
+        assert row["root"] in services
+        # Every incident starts broken, and only unhealthy services are listed.
+        assert row["hit"] and set(row["hit"]) <= services
+        assert all(h["status"] in ("degraded", "failing") for h in row["hit"].values())
+    pool = client.get("/api/scenarios").json()[0]
+    assert pool["root"] == "payments-api" and pool["hit"]["payments-api"]["status"] == "failing"
+    assert "search-api" not in pool["hit"]
+
+
 def test_kb_list_and_document(client):
     listing = client.get("/api/kb").json()
     assert "rb-payments-pool" in {d["id"] for d in listing}

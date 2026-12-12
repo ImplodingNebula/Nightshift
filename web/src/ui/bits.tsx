@@ -146,7 +146,7 @@ export function Matrix({ color }: { color?: string }) {
   )
 }
 
-type IconName = 'check' | 'cross' | 'dot' | 'wait' | 'block' | 'arrow' | 'back' | 'close' | 'why' | 'risk' | 'undo' | 'more' | 'ask' | 'steer' | 'gate' | 'page' | 'end'
+type IconName = 'check' | 'cross' | 'dot' | 'wait' | 'block' | 'arrow' | 'back' | 'close' | 'why' | 'risk' | 'undo' | 'more' | 'ask' | 'steer' | 'gate' | 'page' | 'end' | 'seen' | 'unseen'
 
 export function Icon({ name }: { name: IconName }) {
   const d: Record<IconName, ReactNode> = {
@@ -166,6 +166,8 @@ export function Icon({ name }: { name: IconName }) {
     steer: <path d="M3 13V9.5a4 4 0 0 1 4-4h6M10 2.5l3 3-3 3" />,
     gate: <path d="M8 1.8 13 3.6v4c0 3-2.1 5.3-5 6.6C5.1 12.9 3 10.6 3 7.6v-4ZM5.8 7.9l1.6 1.6 2.9-3.2" />,
     end: <path d="M3.5 4 9 8l-5.5 4ZM12.5 4v8" />,
+    seen: <path d="M1.8 8s2.3-4.2 6.2-4.2S14.2 8 14.2 8s-2.3 4.2-6.2 4.2S1.8 8 1.8 8ZM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6Z" />,
+    unseen: <path d="M6.3 4.1A6 6 0 0 1 8 3.8c3.9 0 6.2 4.2 6.2 4.2s-.6 1.1-1.7 2.2M10.6 11.6a6 6 0 0 1-2.6.6C4.1 12.2 1.8 8 1.8 8s.8-1.5 2.3-2.7M2.8 2.8l10.4 10.4" />,
     page: <path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6c0 3-1.4 4.2-1.4 4.2h10s-1.4-1.2-1.4-4.2A3.6 3.6 0 0 0 8 2.2ZM6.6 12.6a1.5 1.5 0 0 0 2.8 0" />,
   }
   return (

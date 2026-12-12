@@ -1788,6 +1788,57 @@ button.cite:hover {
   color: #05070d;
   background: linear-gradient(140deg, #fff, #a3baff);
 }
+/* Who gets to see each of the two inputs. */
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 3px 8px 3px 6px;
+  border: 1px solid;
+  border-radius: 999px;
+  font: 560 11.5px/1.2 var(--sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.who .icon {
+  width: 13px;
+  height: 13px;
+}
+.who.hidden {
+  color: #b9adff;
+  border-color: #8f84ff5c;
+  background: #8f84ff1a;
+}
+.who.told {
+  color: #ffc998;
+  border-color: #ff9a3d57;
+  background: #ff9a3d17;
+}
+/* The line between what you know and what the crew is told. */
+.wall {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -8px 0;
+  font-size: 11.5px;
+  color: #a79fe0;
+}
+.wall::before,
+.wall::after {
+  content: '';
+  flex: 1;
+  border-top: 1px dashed #8f84ff66;
+}
+.wall span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wall .icon {
+  width: 13px;
+  height: 13px;
+}
 .lede {
   margin: 0 0 10px 27px;
   font-size: 12.5px;
@@ -1885,11 +1936,26 @@ button.cite:hover {
   font-weight: 500;
   color: var(--ink-2);
 }
+/* What is wrong, in the row itself: only where the brief over the map has no room. */
+.scenarios .what {
+  display: none;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #cbd5ec;
+  text-wrap: pretty;
+}
 .tests {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
   animation: arrive 0.35s var(--ease) both;
+}
+.tests em {
+  margin-right: 3px;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--ink-3);
 }
 .tests i {
   padding: 3px 7px;
@@ -2693,4 +2759,105 @@ button.cite:hover {
 }
 .key .how {
   color: var(--ink-3);
+}
+
+/* The brief over the map on the first screen: the incident the map is showing, and how to read it. */
+.brief {
+  position: fixed;
+  z-index: 104;
+  top: var(--gap);
+  left: calc(470px + var(--gap) * 2);
+  width: min(560px, calc(100vw - 470px - 276px - var(--gap) * 4));
+  display: grid;
+  gap: 7px;
+  padding: 11px 15px 11px;
+  border: 1px solid #8f84ff47;
+  border-radius: 12px;
+  background: linear-gradient(170deg, #8f84ff1c, transparent 55%), #070a13e0;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 22px 50px -30px #000;
+  pointer-events: none;
+}
+.brief .kick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11.5px/1.2 var(--sans);
+  color: #b9adff;
+}
+.brief .kick .icon {
+  width: 13px;
+  height: 13px;
+}
+.brief .kick em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.brief > div {
+  display: grid;
+  gap: 4px;
+  animation: arrive 0.3s var(--ease) both;
+}
+.brief h3 {
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+.brief > div p {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #cbd5ec;
+  text-wrap: pretty;
+}
+.brief ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 13px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.brief li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.brief li.when {
+  margin-left: auto;
+  color: var(--ink-3);
+}
+.brief .ring {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--bad);
+  border-radius: 50%;
+}
+.brief .ring.warn {
+  border-color: var(--warn);
+}
+.brief .dash {
+  width: 16px;
+  border-top: 1.5px dashed var(--bad);
+}
+.brief .origin {
+  width: 7px;
+  height: 7px;
+  margin: 0 3px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--bad), 0 0 0 3.5px #ff4d3d40;
+}
+/* No room beside the panel: the brief goes, and the picked row says what is wrong itself. */
+@media (max-width: 1180px) {
+  .brief {
+    display: none;
+  }
+  .scenarios .what {
+    display: block;
+  }
 }

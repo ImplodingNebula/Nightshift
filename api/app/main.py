@@ -17,6 +17,7 @@ from .tools import check_params
 from .errors import fail
 from .kb import KnowledgeBase
 from .tools import ACTIONS
+from .world.sim import World
 
 
 class StartBody(BaseModel):
@@ -87,8 +88,16 @@ def create_app() -> FastAPI:
 
     @app.get("/api/scenarios")
     def list_scenarios():
-        return [{k: sc.get(k) for k in ("id", "title", "summary", "page", "demonstrates", "start_clock", "order")}
-                for sc in scenarios(data()).values()]
+        system = load_json(data() / "system.json")
+        rows = []
+        for sc in scenarios(data()).values():
+            row = {k: sc.get(k) for k in ("id", "title", "summary", "page", "demonstrates", "start_clock", "order")}
+            # For the map on the first screen: where the fault starts, and what the simulator says
+            # is already unhealthy at the moment the page goes out.
+            row["root"] = sc["expected"]["root_service"]
+            row["hit"] = {name: h for name, h in World(system, sc).health().items() if h["status"] != "ok"}
+            rows.append(row)
+        return rows
 
     @app.get("/api/kb")
     def kb_list():

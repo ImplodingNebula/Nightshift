@@ -20,7 +20,7 @@ function Crew({ run }: { run: RunState }) {
         const a = run.agents[id]
         const on = a.state !== 'idle'
         const where = a.target && services?.some((s) => s.id === a.target) ? a.target : null
-        const place = where ? nameOf(where) : a.target === 'lib' ? 'Knowledge base' : on ? 'Desk' : ''
+        const place = where ? nameOf(where) : a.target === 'lib' ? 'Knowledge base' : on ? 'Incident board' : ''
         return (
           <li
             key={id}

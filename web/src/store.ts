@@ -72,8 +72,17 @@ interface Store {
   openDoc: (ref: string | null) => void
   closeReading: () => void
   setHover: (id: string | null) => void
+  /** The incident the first screen is showing on the map, before any run. */
+  preview: Scenario | null
+  setPreview: (scenario: Scenario | null) => void
   clearError: () => void
 }
+
+/**
+ * How each service is doing, for the map: the run on screen if there is one, otherwise the incident
+ * the first screen is previewing. A run always wins, so a preview can never colour a real run.
+ */
+export const healthNow = (s: Pick<Store, 'run' | 'preview'>) => (s.run ? s.run.health : s.preview?.hit)
 
 let source: EventSource | null = null
 let playToken = 0
@@ -105,6 +114,7 @@ export const useStore = create<Store>((set, get) => {
     doc: null,
     reading: false,
     hover: null,
+    preview: null,
 
     load: async () => {
       try {
@@ -249,6 +259,7 @@ export const useStore = create<Store>((set, get) => {
     openDoc: (ref) => (ref === 'writeup' ? set({ reading: true, doc: null }) : set({ doc: ref ? { ref } : null })),
     closeReading: () => set({ reading: false, doc: null }),
     setHover: (hover) => set({ hover }),
+    setPreview: (preview) => set({ preview }),
     clearError: () => set({ error: null }),
   }
 })

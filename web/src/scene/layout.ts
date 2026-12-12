@@ -1,6 +1,6 @@
-// Where everything stands on the floor. Behind the system is the crew's own row (the Commander's
-// desk and the knowledge base); the system itself is four rows from back to front: edge, services,
-// data, external.
+// Where everything stands on the floor. Behind the system is the crew's own row (the incident
+// board, where the Commander works, and the knowledge base); the system itself is four rows from
+// back to front: edge, services, data, external.
 
 import { Vector3 } from 'three'
 import type { AgentId, SystemInfo } from '../types'
@@ -17,8 +17,9 @@ export const TIER_LABEL = { edge: 'Edge', app: 'Services', data: 'Data', externa
 export const TIER_X = -13.2
 
 /**
- * The Commander's desk and the knowledge base are not part of the system the crew is fixing: they
- * are where the crew works from. They stand in a row of their own behind it.
+ * The incident board and the knowledge base are not part of the system the crew is fixing: they
+ * are where the crew works from. They stand in a row of their own behind it. The Commander works
+ * at the board, which is why its place is called the desk in code.
  */
 export const CREW_Z = -14.4
 export const DESK = new Vector3(-5.4, 0, CREW_Z)

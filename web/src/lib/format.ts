@@ -1,3 +1,6 @@
+import type { AgentId, Task } from '../types'
+import { AGENTS } from './agents'
+
 export const hhmm = (clock: string) => clock.slice(0, 5)
 
 export function plural(n: number, one: string, many = one + 's') {
@@ -68,4 +71,28 @@ export function paramList(params: Record<string, unknown>) {
   return Object.entries(params)
     .filter(([, v]) => has(v))
     .map(([k, v]) => `${k} = ${String(v)}`)
+}
+
+/**
+ * The tasks a task was told to build on, each with the agent that did it. This is how one agent's
+ * work reaches another: through the plan, never directly.
+ */
+export function builtOn(tasks: Task[], id: string | null): { id: string; owner: AgentId }[] {
+  const task = id ? tasks.find((t) => t.id === id) : undefined
+  if (!task) return []
+  return task.depends_on.flatMap((d) => {
+    const dep = tasks.find((t) => t.id === d)
+    return dep ? [{ id: dep.id, owner: dep.owner }] : []
+  })
+}
+
+/**
+ * What an agent is doing as it leaves the board with a new task: whose finished work it starts
+ * from, as in "using Investigator T1, Librarian T2", or plain "starting" when it builds on nothing.
+ */
+export function startNote(tasks: Task[], id: string): string {
+  const by = new Map<AgentId, string[]>()
+  for (const d of builtOn(tasks, id)) by.set(d.owner, [...(by.get(d.owner) ?? []), d.id])
+  if (!by.size) return 'starting'
+  return `using ${[...by].map(([owner, ids]) => `${AGENTS[owner].name} ${ids.join(' ')}`).join(', ')}`
 }
