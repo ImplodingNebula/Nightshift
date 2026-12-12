@@ -1,4 +1,4 @@
-import type { AgentId, Task } from '../types'
+import type { AgentId, Evidence, Hypothesis, Task } from '../types'
 import { AGENTS } from './agents'
 
 export const hhmm = (clock: string) => clock.slice(0, 5)
@@ -8,6 +8,25 @@ export function plural(n: number, one: string, many = one + 's') {
 }
 
 export const words = (id: string) => id.replaceAll('_', ' ')
+
+/** What an id such as E3 stands for: the finding's claim. */
+export function findingTitle(all: Evidence[], id: string): string {
+  const e = all.find((x) => x.id === id)
+  return e ? `Finding ${id}: ${e.claim}` : `Finding ${id}`
+}
+
+/** Theories in the order the panel reads them: the leading one first, the ones ruled out last. */
+export function rankTheories(all: Hypothesis[]): Hypothesis[] {
+  return [...all].sort((a, b) => Number(a.status === 'rejected') - Number(b.status === 'rejected') || b.confidence - a.confidence)
+}
+
+/** What an id such as H1 stands for, for the hover title of a chip that only has room for the id. */
+export function theoryTitle(all: Hypothesis[], id: string): string {
+  const h = all.find((x) => x.id === id)
+  if (!h) return `Theory ${id}`
+  const lead = rankTheories(all)[0].id === id
+  return `Theory ${id}${h.status === 'rejected' ? ', ruled out' : lead ? ', the leading one' : ''}: ${h.statement}`
+}
 
 /** Minutes between two HH:MM:SS clocks, wrapping past midnight. */
 export function minutesBetween(from: string, to: string) {

@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AGENTS } from '../lib/agents'
+import { findingTitle, theoryTitle } from '../lib/format'
 import { useStore } from '../store'
 import { AGENT_IDS } from '../types'
 import type { AgentId } from '../types'
@@ -84,10 +85,19 @@ export function Fold({ text, lines = 3, className = '' }: { text: string; lines?
 /** A citation chip. Opens the source it points to, when the crew actually fetched one. */
 export function Cite({ id }: { id: string }) {
   const known = useStore((s) => !!s.run?.sources[id])
+  // What a bare E3 or H1 stands for: the finding's claim or the theory's statement.
+  const plain = useStore((s) =>
+    id.startsWith('H') ? theoryTitle(s.run?.hypotheses ?? [], id) : findingTitle(s.run?.evidence ?? [], id),
+  )
   const openDoc = useStore((s) => s.openDoc)
   const label = id.replace(/^KB:/, '')
   // Findings (E3) and theories (H1) are the crew's own; there is no document behind them to open.
-  if (/^[EH]\d+$/.test(id)) return <span className="cite plain">{id}</span>
+  if (/^[EH]\d+$/.test(id))
+    return (
+      <span className="cite plain" title={plain}>
+        {id}
+      </span>
+    )
   if (!known)
     return (
       <span className="cite missing" title="Nobody on the crew fetched this source">

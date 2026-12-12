@@ -1,7 +1,7 @@
 // Right sheet: what the crew knows and where each fact came from, and the step-by-step activity log.
 
 import { useMemo, useState } from 'react'
-import { hhmm } from '../lib/format'
+import { hhmm, theoryTitle } from '../lib/format'
 import { useStore } from '../store'
 import type { Challenge, Conflict, Evidence } from '../types'
 import { AGENTS } from '../lib/agents'
@@ -13,6 +13,7 @@ type Item =
   | { kind: 'challenge'; seq: number; c: Challenge }
 
 function EvidenceCard({ e }: { e: Evidence }) {
+  const theories = useStore((s) => s.run!.hypotheses)
   const noSource = e.refs.length === 0
   return (
     <li className={`fact ${e.verified ? '' : 'unverified'}`}>
@@ -20,7 +21,7 @@ function EvidenceCard({ e }: { e: Evidence }) {
         <AgentName id={e.by} />
         <span className="num">{hhmm(e.clock)}</span>
         {e.hypothesis && e.stance !== 'neutral' && (
-          <span className={`stance ${e.stance}`}>
+          <span className={`stance ${e.stance}`} title={theoryTitle(theories, e.hypothesis)}>
             {e.stance} {e.hypothesis}
           </span>
         )}
@@ -104,7 +105,7 @@ export default function KnowSheet() {
                 <div className="fact-head">
                   <AgentName id="skeptic" />
                   <span className="num">{hhmm(it.c.clock)}</span>
-                  <span className={`verdict ${it.c.verdict}`}>
+                  <span className={`verdict ${it.c.verdict}`} title={theoryTitle(run.hypotheses, it.c.hypothesis)}>
                     {it.c.hypothesis} {it.c.verdict}
                   </span>
                 </div>

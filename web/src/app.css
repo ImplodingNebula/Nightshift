@@ -359,7 +359,9 @@ textarea {
 }
 .block.grow .scroll {
   margin: 0 -16px;
-  padding: 0 16px 14px;
+  padding: 8px 16px 14px;
+  /* Rows that scroll up dissolve under whatever sits above the list, instead of being cut by it. */
+  mask-image: linear-gradient(transparent, #000 10px);
 }
 
 /* ---- theory ----------------------------------------------------------------------------------- */
@@ -435,31 +437,62 @@ textarea {
   border-color: #6a2a26;
   background: #ff4d3d14;
 }
+/* A theory's number, drawn like a task's: H1 here is the H1 that findings and verdicts point at. */
+.hid {
+  display: inline-block;
+  padding: 3px 5px;
+  border: 1px solid #ffd16666;
+  border-radius: 5px;
+  background: #0a0e19;
+  font: 600 11px/1 var(--mono);
+  letter-spacing: 0;
+  color: var(--cmd);
+}
+h2 .hid {
+  margin-left: 8px;
+  vertical-align: 1px;
+  cursor: help;
+}
 .rivals {
+  margin-top: 13px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.rivals h3 {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.rivals ul {
   display: grid;
-  gap: 4px;
-  margin-top: 11px;
+  gap: 10px;
 }
 .rivals li {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 12.5px;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 5px 8px;
+}
+.rival-state {
+  font-size: 12px;
   color: var(--ink-2);
 }
-.rivals .num {
+.rival-text {
+  grid-column: 1 / -1;
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: var(--ink-2);
+}
+.rivals .rejected .hid {
+  border-color: var(--line-2);
   color: var(--ink-3);
 }
-.rival-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.rivals .rejected .rival-state {
+  color: #ff8679;
 }
 .rivals .rejected .rival-text {
   color: var(--ink-3);
-  text-decoration: line-through;
-  text-decoration-color: #4d5a7a;
 }
 
 /* ---- plan ------------------------------------------------------------------------------------- */
@@ -506,8 +539,14 @@ textarea {
 .strip i.blocked {
   background: repeating-linear-gradient(135deg, var(--bad) 0 3px, #2a1416 3px 6px);
 }
+/* The Commander's own summary sits in a card, like the human's instructions below it, so it cannot
+   be read as part of the task list that scrolls underneath. */
 .reading {
-  margin-bottom: 12px;
+  margin: 0 0 12px;
+  padding: 9px 11px 10px;
+  border: 1px solid #ffd1663d;
+  border-radius: 9px;
+  background: linear-gradient(170deg, #ffd16614, #ffd16605);
 }
 .reading h3 {
   font-size: 11.5px;

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AGENTS, HEALTH_COLOR } from '../lib/agents'
-import { describeAction, hhmm, nameOf } from '../lib/format'
+import { describeAction, hhmm, nameOf, rankTheories } from '../lib/format'
 import { useStore } from '../store'
 import type { Health, RunState, Task } from '../types'
 import { AgentName, Fold, Icon, Matrix } from './bits'
@@ -18,7 +18,7 @@ const STATUS: Record<Task['status'], string> = {
 }
 
 function Theory({ run }: { run: RunState }) {
-  const ranked = [...run.hypotheses].sort((a, b) => Number(a.status === 'rejected') - Number(b.status === 'rejected') || b.confidence - a.confidence)
+  const ranked = rankTheories(run.hypotheses)
   const lead = ranked[0]
   if (!lead) return <p className="quiet">No theory yet. The Commander forms one once the first facts are in.</p>
   const pct = Math.round(lead.confidence * 100)
@@ -36,15 +36,18 @@ function Theory({ run }: { run: RunState }) {
         </b>
       </div>
       {ranked.length > 1 && (
-        <ul className="rivals" aria-label="Other theories">
-          {ranked.slice(1).map((h) => (
-            <li key={h.id} className={h.status} title={h.statement}>
-              <span className="num">{h.id}</span>
-              <span className="rival-text">{h.statement}</span>
-              <span className="num">{h.status === 'rejected' ? 'ruled out' : `${Math.round(h.confidence * 100)}%`}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="rivals">
+          <h3>Other theories</h3>
+          <ul>
+            {ranked.slice(1).map((h) => (
+              <li key={h.id} className={h.status}>
+                <span className="hid">{h.id}</span>
+                <span className="rival-state">{h.status === 'rejected' ? 'ruled out' : `${Math.round(h.confidence * 100)}% confidence`}</span>
+                <Fold className="rival-text" text={h.statement} lines={2} />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   )
@@ -157,7 +160,7 @@ export default function PlanSheet() {
 
   // Keep the live part of the plan in view: the task being worked on, or the newest re-plan.
   const scroller = useRef<HTMLDivElement>(null)
-  const ranked = [...run.hypotheses].sort((a, b) => Number(a.status === 'rejected') - Number(b.status === 'rejected') || b.confidence - a.confidence)
+  const ranked = rankTheories(run.hypotheses)
   const verdict = ranked[0] ? [...run.challenges].reverse().find((c) => c.hypothesis === ranked[0].id) : undefined
   const focus = run.tasks.find((t) => t.status === 'waiting')?.id ?? run.tasks.find((t) => t.status === 'running')?.id ?? null
   useEffect(() => {
@@ -172,7 +175,14 @@ export default function PlanSheet() {
     <aside className="sheet left" aria-label="Plan">
       <section className="block theory-block">
         <header>
-          <h2>Leading theory</h2>
+          <h2>
+            Leading theory
+            {ranked[0] && (
+              <span className="hid" title="Theories are numbered in the order the crew formed them. Findings and the Skeptic's verdicts refer to them by this number.">
+                {ranked[0].id}
+              </span>
+            )}
+          </h2>
           {ranked[0] && <span className={`verdict ${verdict?.verdict ?? 'none'}`}>{verdict ? `Skeptic: ${verdict.verdict}` : 'Not yet challenged'}</span>}
         </header>
         <Theory run={run} />

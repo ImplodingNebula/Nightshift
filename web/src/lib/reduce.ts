@@ -115,6 +115,7 @@ export function reduce(prev: RunState, e: RunEvent, services: Set<string>): RunS
   const setAgent = (id: AgentId, patch: Partial<RunState['agents'][AgentId]>) => {
     run.agents = { ...run.agents, [id]: { ...run.agents[id], ...patch } }
   }
+  // A line goes in whole. The panel folds it to two lines, and "More" has to open all of it.
   const feed = (kind: RunState['feed'][number]['kind'], text: string, agent?: AgentId) => {
     run.feed = [...run.feed.slice(-80), { seq: e.seq, clock: e.clock, kind, text, agent }]
   }
@@ -184,7 +185,7 @@ export function reduce(prev: RunState, e: RunEvent, services: Set<string>): RunS
         while (text.startsWith(`${where}: `) || text.startsWith(`${where} `)) text = text.slice(where.length).replace(/^[:\s]+/, '')
         text = `${nameOf(where)}: ${text}`
       }
-      feed(e.ok ? 'tool' : 'fail', short(text, 150), agent)
+      feed(e.ok ? 'tool' : 'fail', text, agent)
       if (typeof e.ref === 'string') {
         const doc = docOf(e.ref)
         if (doc) run.docs = { ...run.docs, [doc]: true }
@@ -226,7 +227,7 @@ export function reduce(prev: RunState, e: RunEvent, services: Set<string>): RunS
           byHuman,
         },
       ]
-      feed('plan', `Plan v${e.revision}: ${short((e.reason as string) || 'revised', 130)}`, 'commander')
+      feed('plan', `Plan v${e.revision}: ${(e.reason as string) || 'revised'}`, 'commander')
       break
     }
     case 'plan.reviewed': {
@@ -259,13 +260,13 @@ export function reduce(prev: RunState, e: RunEvent, services: Set<string>): RunS
       const c = e.conflict as RunState['conflicts'][number]
       run.conflicts = [...run.conflicts, { ...c, clock: e.clock, seq: e.seq }]
       run.sources = { ...run.sources, ...((e.sources as Record<string, Source>) ?? {}) }
-      feed('note', `Sources disagree: ${short(c.recommendation, 130)}`, c.by)
+      feed('note', `Sources disagree: ${c.recommendation}`, c.by)
       break
     }
     case 'challenge.added': {
       const c = e.challenge as RunState['challenges'][number]
       run.challenges = [...run.challenges, { ...c, clock: e.clock, seq: e.seq }]
-      feed('note', `Verdict on ${c.hypothesis}: ${c.verdict}. ${short(c.summary, 110)}`, 'skeptic')
+      feed('note', `Verdict on theory ${c.hypothesis}: ${c.verdict}. ${c.summary}`, 'skeptic')
       break
     }
     case 'question.asked': {
@@ -275,7 +276,7 @@ export function reduce(prev: RunState, e: RunEvent, services: Set<string>): RunS
     }
     case 'question.answered': {
       run.questions = run.questions.map((q) => (q.id === e.id ? { ...q, answer: e.answer as string } : q))
-      feed('human', `You answered: ${short(e.answer as string, 140)}`)
+      feed('human', `You answered: ${e.answer as string}`)
       break
     }
     case 'approval.requested': {
@@ -291,7 +292,7 @@ export function reduce(prev: RunState, e: RunEvent, services: Set<string>): RunS
           ? { ...a, status: e.decision as Approval['status'], note: (e.note as string) || '', params: (e.params as Approval['params']) ?? a.params }
           : a,
       )
-      feed('gate', `You ${e.decision}${e.note ? `: ${short(e.note as string, 110)}` : ''}`)
+      feed('gate', `You ${e.decision}${e.note ? `: ${e.note as string}` : ''}`)
       break
     }
     case 'action.executed': {
@@ -302,7 +303,7 @@ export function reduce(prev: RunState, e: RunEvent, services: Set<string>): RunS
         message: e.message as string,
       }
       run.approvals = run.approvals.map((a) => (a.id === e.approval ? { ...a, outcome: e.message as string } : a))
-      feed('action', short(e.message as string, 160), 'operator')
+      feed('action', e.message as string, 'operator')
       break
     }
     case 'status.posted': {
@@ -313,7 +314,7 @@ export function reduce(prev: RunState, e: RunEvent, services: Set<string>): RunS
     case 'user.message': {
       run.humanNotes = [...run.humanNotes, { clock: e.clock, text: e.text as string }]
       run.humanPending = true
-      feed('human', `You said: ${short(e.text as string, 140)}`)
+      feed('human', `You said: ${e.text as string}`)
       break
     }
     case 'incident.resolved': {
