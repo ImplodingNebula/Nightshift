@@ -12,8 +12,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/working.png" alt="A run in progress: the plan on the left, the service map with the agents' lights in the middle, the evidence with its sources on the right" width="100%">
+  <img src="docs/hero.webp" alt="A run in motion: each agent's light leaves the incident board for the service it is working on, then the Operator's change waits at the approval gate until it is approved" width="100%">
 </p>
+
+<!-- Full demo video: its link goes on the line below (drag the mp4 here in GitHub's editor). -->
+
 
 A crew of five AI agents works a production incident on a simulated online shop while you stay on
 call. They ask you what they cannot know, you can redirect them at any moment, and nothing in the
@@ -86,6 +89,10 @@ first is overloaded or out of quota (`LLM_FAST_MODEL`).
    then the Librarian files a write-up into the knowledge base.
 
 The crew can also stop and hand the incident to you when it runs out of safe options or budget.
+
+<p align="center">
+  <img src="docs/img/working.png" alt="A run in progress: the plan on the left, the service map with the agents' lights in the middle, the evidence with its sources on the right" width="100%">
+</p>
 
 <table>
   <tr>
