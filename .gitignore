@@ -8,5 +8,5 @@ data/cache/*
 !data/cache/embeddings-*.json
 data/runs/*.json
 !data/runs/featured/
-report/out/
-report/author.txt
+report/
+docs/src/

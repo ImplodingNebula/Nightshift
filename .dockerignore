@@ -9,3 +9,4 @@ api/tests
 *.docx
 data/runs/*.json
 report
+docs

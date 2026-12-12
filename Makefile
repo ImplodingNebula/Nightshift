@@ -8,7 +8,7 @@ SYSPY := python3
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help up down logs setup test test-web check eval baselines report pdf dev-api dev-web
+.PHONY: help up down logs setup test test-web check eval baselines dev-api dev-web
 
 help:          ## list these commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -40,12 +40,6 @@ eval:          ## run every scenario live with the scripted human (needs a model
 
 baselines:     ## run the chatbot and fixed-pipeline baselines (needs a model key)
 	cd api && $(BIN)/python -m app.baselines
-
-report:        ## rebuild report/out/report.html from the evaluation data
-	api/$(BIN)/python report/build.py
-
-pdf:           ## print the report to report/Nightshift_Report.pdf (needs playwright-cli)
-	bash report/print.sh
 
 dev-api:       ## API with auto-reload on http://localhost:8000
 	cd api && $(BIN)/python -m uvicorn app.main:app --reload --port 8000
