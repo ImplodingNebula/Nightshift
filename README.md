@@ -1,12 +1,33 @@
-# Nightshift
+<p align="center">
+  <img src="docs/banner.png" alt="Nightshift - five AI agents work a production incident while you stay on call, and nothing changes without your approval" width="100%">
+</p>
+
+<p align="center">
+  <a href="#run-it">Run it</a>  - 
+  <a href="#what-happens-in-a-run">A run, step by step</a>  - 
+  <a href="#how-it-is-built">How it is built</a>  - 
+  <a href="#evaluation">Evaluation</a>  - 
+  <a href="#tests">Tests</a>  - 
+  <a href="docs/Nightshift_Report.pdf">Technical report (PDF)</a>
+</p>
+
+<p align="center">
+  <img src="docs/img/working.png" alt="A run in progress: the plan on the left, the service map with the agents' lights in the middle, the evidence with its sources on the right" width="100%">
+</p>
 
 A crew of five AI agents works a production incident on a simulated online shop while you stay on
 call. They ask you what they cannot know, you can redirect them at any moment, and nothing in the
 system changes until you approve it.
 
 The screen is a dark service map. Each agent is a light of its own colour: where a light lands is
-what that agent is working on, and a tag says what it is doing. The plan, the evidence with its
-sources, and the decision waiting for you sit around the map.
+what that agent is working on, and a tag says what it is doing. An agent with nothing to look at
+sits in its own chair at the incident board, the one thing the crew shares; a light walking back to
+the board is a report coming in, and a light leaving it is a task being handed out. The plan, the
+evidence with its sources, and the decision waiting for you sit around the map.
+
+<p align="center">
+  <img src="docs/crew.png" alt="The crew: the Commander plans and re-plans, the Investigator reads logs, metrics and releases, the Librarian reads runbooks and past incidents, the Operator proposes changes behind the gate, the Skeptic tries to break the leading theory" width="100%">
+</p>
 
 ## Run it
 
@@ -20,8 +41,8 @@ docker compose up --build
 Open http://localhost:8000. Without a key the app still starts: live runs are switched off, and the
 saved runs under "Replay a saved run" play back exactly as they happened.
 
-The common commands are also in the `Makefile` (`make up`, `make test`, `make eval`, `make report`);
-on Windows run `make` from Git Bash.
+The common commands are also in the `Makefile`: `make` on its own lists them (`make up`, `make down`,
+`make test`, `make eval` and others). On Windows run `make` from Git Bash.
 
 ### Without Docker
 
@@ -66,6 +87,21 @@ first is overloaded or out of quota (`LLM_FAST_MODEL`).
 
 The crew can also stop and hand the incident to you when it runs out of safe options or budget.
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/start.png" alt="The first screen with one incident pointed at"><br><sub><b>Before a run.</b> What is really broken is hidden from the crew; pointing at an incident shows on the map where the fault starts and what it has hit.</sub></td>
+    <td width="50%"><img src="docs/img/question.png" alt="The Commander asks a question"><br><sub><b>It asks.</b> A clarifying question before any planning. The run waits for your answer.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/img/drawer.png" alt="A cited runbook opened beside the map"><br><sub><b>It shows its sources.</b> Every citation opens the document or the telemetry behind it, with the cited passage marked.</sub></td>
+    <td><img src="docs/img/gate.png" alt="The approval gate"><br><sub><b>You decide.</b> The change as a sentence, why, the risk and how to undo it. Nothing happens until you approve, edit or reject.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/img/debrief.png" alt="The end of a run"><br><sub><b>It is checked.</b> The crew's root cause next to what was actually wrong in the simulation.</sub></td>
+    <td><img src="docs/img/writeup.png" alt="The incident write-up"><br><sub><b>It writes it up.</b> The Librarian files a write-up with a source behind every sentence.</sub></td>
+  </tr>
+</table>
+
 ## How it is built
 
 ```
@@ -74,10 +110,12 @@ api/   FastAPI. app/engine.py is the planning loop, app/agents/crew.py the agent
        app/tools.py the tools, app/world/sim.py the simulated system, app/kb.py the search.
 data/  system.json (the shop), scenarios/ (six incidents), kb/ (24 documents),
        runs/ (saved traces), eval/ (the evaluation report).
+docs/  the technical report (PDF) and the images on this page.
 ```
 
 - **Agents.** Five roles with different instructions and different tools. They never talk to each
-  other directly: each reads the shared board and writes its results back to it.
+  other directly: each reads the shared board and writes its results back to it. The map draws that
+  as it happens, with the incident board as the place every light comes home to.
 - **Tools.** Sixteen tools. Read tools return a reference id (`LOG-2`, `MET-1`, `KB:rb-payments-pool#3`)
   that findings must cite. Tools can fail, and one scenario breaks the metrics tool on purpose.
 - **Planning.** The plan is a graph of tasks. The engine starts every task whose dependencies are
@@ -135,18 +173,18 @@ gate, Skeptic review, third-party services, the five-minute watch, unverified fi
 stream, the knowledge base, the API, and every scenario (it starts broken, the intended fix heals it,
 wrong actions do not).
 
+The web app has a suite of its own (`cd web && npm test`, or `make test-web`). It covers the logic
+that has no backend behind it: which hover card is up as the pointer moves between services,
+replaying a saved run and skipping to its end, where each agent's light points and when a report
+counts as having reached the board, and the camera (the floor fits the free part of the window from
+every angle, and coming back to a hidden tab does not spin the view).
+
 ## Report
 
-`report/Nightshift_Report.pdf` is the technical report. It is built from the evaluation data and a
-saved run:
-
-```
-api/.venv/Scripts/python report/build.py     # writes report/out/report.html
-```
-
-To put a name on the cover, write it in `report/author.txt` (not committed) before building.
-Open `report/out/report.html` through a local web server and print it to PDF (A4, background
-graphics on). `report/print.sh` does both steps with `playwright-cli`.
+[`docs/Nightshift_Report.pdf`](docs/Nightshift_Report.pdf) is the technical report: the problem, the
+architecture, the agents and their tools, how planning and re-planning work, the human in the loop,
+one run traced step by step, and the evaluation against a chatbot and a fixed workflow. Its figures
+come from the evaluation data in `data/eval/`.
 
 ## Limits
 
