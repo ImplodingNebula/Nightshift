@@ -15,7 +15,8 @@
   <img src="docs/hero.webp" alt="A run in motion: each agent's light leaves the incident board for the service it is working on, then the Operator's change waits at the approval gate until it is approved" width="100%">
 </p>
 
-<!-- Full demo video: its link goes on the line below (drag the mp4 here in GitHub's editor). -->
+
+https://github.com/user-attachments/assets/7fd69224-a1e9-4a54-850f-b6d621aa97b7
 
 
 A crew of five AI agents works a production incident on a simulated online shop while you stay on
