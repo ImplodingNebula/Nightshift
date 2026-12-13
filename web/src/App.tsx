@@ -87,8 +87,11 @@ function Key() {
       <li>
         <i className="ring warn" /> orange: degraded
       </li>
-      <li>
-        <i className="dash" /> dashes: spreading
+      <li title="A dot travels from the service that asks to the one it relies on">
+        <i className="trip" /> dot: a request
+      </li>
+      <li title="Dashes travel from a failing service to the ones that rely on it">
+        <i className="dash" /> dashes: trouble spreading
       </li>
       <li>
         <i className="chip">T3</i> a task

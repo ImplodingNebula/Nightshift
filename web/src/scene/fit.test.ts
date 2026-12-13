@@ -5,7 +5,7 @@ import type { SystemInfo } from '../types'
 import { drawable, frame, outline } from './fit'
 import type { Inset } from './fit'
 import { CREW_Z, DESK, LIB, TIER_X, TIER_Z, place } from './layout'
-import { MAX_STEP, frameStep, sway } from './view'
+import { CRAWL, MAX_STEP, crawl, frameStep, sway } from './view'
 
 // The real floor, outlined the way the camera outlines it.
 const system = JSON.parse(readFileSync(new URL('../../../data/system.json', import.meta.url), 'utf8')) as SystemInfo
@@ -94,5 +94,18 @@ describe('coming back to a tab that was hidden', () => {
     // 0.0085 radians a second at most: a tenth of a second of it is under a twentieth of a degree.
     expect(Math.abs(sway(0, 600))).toBeLessThanOrEqual(0.0085 * MAX_STEP)
     expect(Math.abs(sway(0, 600))).toBeLessThan(MathUtils.degToRad(0.05))
+  })
+})
+
+describe('trouble spreading along a line', () => {
+  it('moves the dashes away from the service relied on: the offset falls', () => {
+    expect(crawl(0, 0.016)).toBeLessThan(0)
+    expect(crawl(3, 0.05)).toBeCloseTo(3 - CRAWL * 0.05, 9)
+  })
+
+  it('does not leap after a long gap between frames', () => {
+    expect(crawl(0, 600)).toBeCloseTo(-CRAWL * MAX_STEP, 9)
+    expect(crawl(2, Number.NaN)).toBe(2)
+    expect(crawl(2, -1)).toBe(2)
   })
 })

@@ -19,5 +19,32 @@ export const frameStep = (dt: number) => (dt > 0 ? Math.min(dt, MAX_STEP) : 0)
 /** How far the floor turns this frame while nobody is touching it: a slow sway of a few degrees. */
 export const sway = (time: number, dt: number) => Math.cos(time * 0.13) * 0.0085 * frameStep(dt)
 
+/**
+ * The two things that move along a line between services go opposite ways. A dot is a request: it
+ * leaves the service that asks and arrives at the one it relies on. Red dashes are trouble: they
+ * leave the service relied on and arrive at whoever uses it. A dashed line is drawn from the
+ * service relied on to its user, and its dashes move towards the far end as the offset falls.
+ */
+export const CRAWL = 1.6
+export const crawl = (offset: number, dt: number) => offset - CRAWL * frameStep(dt)
+
+/** The two calls of the camera library that a move to a new standing point needs. */
+export interface Standing {
+  setLookAt(px: number, py: number, pz: number, tx: number, ty: number, tz: number, glide?: boolean): Promise<void>
+  normalizeRotations(): unknown
+}
+
+/**
+ * Moves the camera to stand at one point and look at another, turning the short way round.
+ * The library counts every full turn the viewer has made, and a move is given as an angle within
+ * half a turn of straight ahead; left alone it would glide back through all of those turns.
+ * Dropping the whole turns first changes nothing on screen and leaves at most half a turn to go.
+ */
+export function standAt(c: Standing, px: number, py: number, pz: number, tx: number, ty: number, tz: number, glide: boolean) {
+  const arrived = c.setLookAt(px, py, pz, tx, ty, tz, glide)
+  c.normalizeRotations()
+  return arrived
+}
+
 /** Fired on window the first time the viewer moves the camera themselves. */
 export const CAMERA_USED = 'nightshift:camera-used'

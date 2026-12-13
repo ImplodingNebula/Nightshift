@@ -2699,6 +2699,14 @@ button.cite:hover {
   width: 16px;
   border-top: 1.5px dashed var(--bad);
 }
+/* A request on its way: a soft point of light with a short tail behind it. */
+.key .trip {
+  width: 15px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--cool) 70%, #fff);
+  box-shadow: 4px 0 7px -1px var(--cool);
+}
 .key .chip {
   padding: 1px 3px;
   border: 1px solid var(--ink-3);

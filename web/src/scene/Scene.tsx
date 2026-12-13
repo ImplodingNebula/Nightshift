@@ -39,7 +39,7 @@ import { BEAM_FRAG, BEAM_VERT, BODY_FRAG, FLOOR_FRAG, FLOOR_VERT, GLOW_FRAG, NOD
 import { CREW_Z, DESK, LAMP_HEIGHT, LEAN, LIB, TIER_LABEL, TIER_X, TIER_Z, place, settle, smooth, spot } from './layout'
 import { TIER_TINT, shapeOf } from './shapes'
 import type { Shape } from './shapes'
-import { CAMERA_USED, frameStep, sway, viewBus } from './view'
+import { CAMERA_USED, crawl, frameStep, standAt, sway, viewBus } from './view'
 import './scene.css'
 
 /** The sky. The floor dissolves into exactly this colour. */
@@ -754,7 +754,7 @@ function Edge({ from, to, a, b }: { from: string; to: string; a: Vector3; b: Vec
       line.color.lerp(look.color, k)
       line.linewidth += (look.width - line.linewidth) * k
       line.opacity += (look.opacity - line.opacity) * k
-      if (hot && !STILL) line.dashOffset += dt * 1.6
+      if (hot && !STILL) line.dashOffset = crawl(line.dashOffset, dt)
     }
     const m = light.current
     if (!m) return
@@ -1288,7 +1288,7 @@ function Rig({ pos, onPlaced }: { pos: Map<string, Vector3>; onPlaced: () => voi
       // Position and target are set together: setting them one at a time lets the second undo
       // the angle the first one asked for.
       const stand = (d: number, glide: boolean) =>
-        c.setLookAt(target.x + d * Math.sin(polar) * Math.sin(azimuth), d * Math.cos(polar), target.z + d * Math.sin(polar) * Math.cos(azimuth), target.x, 0, target.z, glide)
+        standAt(c, target.x + d * Math.sin(polar) * Math.sin(azimuth), d * Math.cos(polar), target.z + d * Math.sin(polar) * Math.cos(azimuth), target.x, 0, target.z, glide)
       if (first) {
         c.setBoundary(BOUNDS)
         // Start a little further out and settle in.
