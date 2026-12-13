@@ -22,8 +22,8 @@ export const sway = (time: number, dt: number) => Math.cos(time * 0.13) * 0.0085
 /**
  * The two things that move along a line between services go opposite ways. A dot is a request: it
  * leaves the service that asks and arrives at the one it relies on. Red dashes are trouble: they
- * leave the service relied on and arrive at whoever uses it. A dashed line is drawn from the
- * service relied on to its user, and its dashes move towards the far end as the offset falls.
+ * move away from where the fault starts (spread.ts works out which end that is). A dashed line is
+ * drawn from the end the trouble leaves, and its dashes move towards the far end as the offset falls.
  */
 export const CRAWL = 1.6
 export const crawl = (offset: number, dt: number) => offset - CRAWL * frameStep(dt)

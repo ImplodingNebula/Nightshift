@@ -210,6 +210,8 @@ export interface Debrief {
 
 export interface RunState {
   id: string
+  /** The incident this run is working: the id of one of the scenarios. */
+  scenario: string
   title: string
   objective: string
   clock: string

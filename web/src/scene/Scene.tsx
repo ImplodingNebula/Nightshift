@@ -27,7 +27,7 @@ import {
 } from 'three'
 import type { Camera, Group, Mesh, Object3D } from 'three'
 import { AGENTS, HEALTH_COLOR } from '../lib/agents'
-import { healthNow, useStore } from '../store'
+import { healthNow, originNow, useStore } from '../store'
 import { AGENT_IDS } from '../types'
 import { SceneWait } from '../ui/bits'
 import type { AgentId, Service, Task } from '../types'
@@ -39,6 +39,7 @@ import { BEAM_FRAG, BEAM_VERT, BODY_FRAG, FLOOR_FRAG, FLOOR_VERT, GLOW_FRAG, NOD
 import { CREW_Z, DESK, LAMP_HEIGHT, LEAN, LIB, TIER_LABEL, TIER_X, TIER_Z, place, settle, smooth, spot } from './layout'
 import { TIER_TINT, shapeOf } from './shapes'
 import type { Shape } from './shapes'
+import { lineKey, spread } from './spread'
 import { CAMERA_USED, crawl, frameStep, standAt, sway, viewBus } from './view'
 import './scene.css'
 
@@ -690,10 +691,14 @@ function Edges({ services, pos }: { services: Service[]; pos: Map<string, Vector
     () => services.flatMap((s) => s.depends_on.filter((d) => pos.has(d)).map((d) => ({ from: s.id, to: d }))),
     [services, pos],
   )
+  // Which end of each failing line the trouble leaves from: outward from where the fault starts.
+  const health = useStore(healthNow)
+  const origin = useStore(originNow)
+  const leaves = useMemo(() => spread(services, health, origin), [services, health, origin])
   return (
     <group position-y={0.02}>
       {pairs.map((p) => (
-        <Edge key={`${p.from}>${p.to}`} from={p.from} to={p.to} a={pos.get(p.from)!} b={pos.get(p.to)!} />
+        <Edge key={`${p.from}>${p.to}`} from={p.from} to={p.to} a={pos.get(p.from)!} b={pos.get(p.to)!} down={leaves.get(lineKey(p.from, p.to)) === p.from} />
       ))}
     </group>
   )
@@ -705,7 +710,12 @@ const TRIP_LENGTH = 1.5
 const TRIP_WIDTH = 0.6
 const TRIP_COLOR = new Color(0.5, 0.66, 1.25)
 
-function Edge({ from, to, a, b }: { from: string; to: string; a: Vector3; b: Vector3 }) {
+/**
+ * One line between two services. `down` says the trouble on it travels from the service that asks
+ * to the one it relies on (the fault started on the asking side); otherwise it travels the usual
+ * way, from the service relied on to its user.
+ */
+function Edge({ from, to, a, b, down }: { from: string; to: string; a: Vector3; b: Vector3; down: boolean }) {
   // A dependency carries trouble when the thing depended on is unhealthy and so is its user.
   const hot = useStore((s) => {
     const h = healthNow(s)
@@ -773,8 +783,8 @@ function Edge({ from, to, a, b }: { from: string; to: string; a: Vector3; b: Vec
     const reach = 1.2 + along * span - TRIP_LENGTH * 0.3
     m.position.set(a.x + trip.dir.x * reach, 0.04, a.z + trip.dir.z * reach)
   })
-  // Trouble travels from the dependency towards whoever uses it.
-  const points = useMemo(() => [b.clone(), a.clone()], [a, b])
+  // Drawn from the end the trouble leaves, so the dashes crawl away from it.
+  const points = useMemo(() => (down ? [a.clone(), b.clone()] : [b.clone(), a.clone()]), [a, b, down])
   // What the line should look like now; the frame loop above takes it there.
   const look = useMemo(
     () => ({

@@ -90,7 +90,7 @@ function Key() {
       <li title="A dot travels from the service that asks to the one it relies on">
         <i className="trip" /> dot: a request
       </li>
-      <li title="Dashes travel from a failing service to the ones that rely on it">
+      <li title="Dashes travel outward from where the fault starts, along the lines between failing services">
         <i className="dash" /> dashes: trouble spreading
       </li>
       <li>

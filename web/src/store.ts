@@ -84,6 +84,14 @@ interface Store {
  */
 export const healthNow = (s: Pick<Store, 'run' | 'preview'>) => (s.run ? s.run.health : s.preview?.hit)
 
+/**
+ * The service the fault on the map starts at: that of the incident the run on screen is working,
+ * otherwise of the one the first screen is previewing. The crew is never told; the map is the
+ * viewer's picture, not theirs.
+ */
+export const originNow = (s: Pick<Store, 'run' | 'preview' | 'scenarios'>) =>
+  (s.run ? s.scenarios.find((x) => x.id === s.run!.scenario)?.root : s.preview?.root) ?? null
+
 let source: EventSource | null = null
 let playToken = 0
 /** The replay (by its play token) that has been asked to jump to its end. */

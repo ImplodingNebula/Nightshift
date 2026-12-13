@@ -21,6 +21,7 @@ export function emptyRun(): RunState {
   ) as RunState['agents']
   return {
     id: '',
+    scenario: '',
     title: '',
     objective: '',
     clock: '',
@@ -124,6 +125,7 @@ export function reduce(prev: RunState, e: RunEvent, services: Set<string>): RunS
   switch (e.type) {
     case 'run.started': {
       run.id = e.id as string
+      run.scenario = (e.scenario as string) || ''
       run.title = e.title as string
       run.objective = e.objective as string
       run.limits = (e.limits as RunState['limits']) ?? run.limits
